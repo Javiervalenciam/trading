@@ -1,0 +1,36 @@
+/**
+ * Fábrica de venues.
+ *
+ * Selecciona la implementación de `Venue` según la configuración.
+ * Para añadir un venue real, crea su clase (que implemente `Venue`) y añade
+ * un caso aquí. El resto del sistema no necesita cambios.
+ */
+
+import type { Config } from "../config/index.js";
+import type { Venue } from "./venue.js";
+import { VenueSimulado } from "./venueSimulado.js";
+
+export type { Venue, PeticionOrden } from "./venue.js";
+
+export function crearVenue(config: Config): Venue {
+  switch (config.mercado.venue) {
+    case "simulado":
+      return new VenueSimulado({
+        par: config.mercado.par,
+        tamTick: 0.000001,
+        precioInicial: 0.0226,
+        volatilidad: 0.0008,
+      });
+
+    // case "kuru":
+    //   return new VenueKuru({ ...config.cadena, par: config.mercado.par });
+    // case "hyperliquid":
+    //   return new VenueHyperliquid({ ... });
+
+    default:
+      throw new Error(
+        `Venue no soportado: "${config.mercado.venue}". ` +
+          `Implementa la interfaz Venue y regístralo en crearVenue().`,
+      );
+  }
+}

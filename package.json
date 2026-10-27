@@ -1,0 +1,31 @@
+{
+  "name": "jev-trader-es",
+  "version": "0.1.0",
+  "description": "Bot de trading HFT 24/7 que separa el cálculo determinista (código) del juicio probabilístico (modelo Jev de TypeSafe). Motor de estado, batería de juicios en paralelo, precios Avellaneda-Stoikov, motor de riesgo y escalera de respaldo.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "serve": "node --env-file=.env dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --import tsx test/**/*.test.ts"
+  },
+  "keywords": [
+    "trading",
+    "hft",
+    "jev",
+    "typesafe",
+    "market-making",
+    "avellaneda-stoikov"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "@types/node": "^22.9.0"
+  }
+}

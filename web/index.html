@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>jev·trader — consola de decisión por bloque</title>
+    <meta
+      name="description"
+      content="Bot HFT 24/7 sobre el modelo Jev de TypeSafe. El código calcula el estado, Jev decide, la ejecución coloca la orden."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,300..600&family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;1,400&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='16' r='9' fill='%232148B8'/%3E%3Ccircle cx='19' cy='16' r='9' fill='%23C65F38' fill-opacity='0.85'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="salto" href="#panel">Saltar al contenido</a>
+
+    <!-- Barra de progreso de conexión -->
+    <div class="conexion-barra" id="conexionBarra" aria-hidden="true"></div>
+
+    <!-- Barra superior fija -->
+    <header class="topbar">
+      <div class="topbar-in">
+        <a class="marca" href="#" aria-label="jev·trader — inicio">
+          <svg class="marca-glifo" viewBox="0 0 40 24" aria-hidden="true">
+            <circle cx="15" cy="12" r="10" fill="var(--cobalt)" />
+            <circle
+              cx="23"
+              cy="12"
+              r="10"
+              fill="var(--terra)"
+              fill-opacity="0.85"
+              style="mix-blend-mode: multiply"
+            />
+          </svg>
+          <span class="marca-txt">jev<span class="pt">·</span>trader</span>
+          <span class="marca-sub">/ consola</span>
+        </a>
+
+        <nav class="topnav" aria-label="Secciones">
+          <a href="#libro">Libro</a>
+          <a href="#bateria">Batería</a>
+          <a href="#decision">Decisión</a>
+          <a href="#feed">Registro</a>
+          <a href="#calibracion">Calibración</a>
+        </nav>
+
+        <div class="topbar-der">
+          <span class="chip" id="chipModelo">modelo —</span>
+          <span class="chip" id="chipVenue">venue —</span>
+          <span class="estado-sse" id="estadoSSE" data-on="false">
+            <span class="punto"></span><span id="estadoSSETxt">conectando</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Póster editorial (héroe) -->
+    <section class="hero" id="inicio">
+      <div class="hero-grid">
+        <div class="hero-col">
+          <p class="eyebrow">
+            <svg class="regmark" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1" />
+              <line x1="12" y1="0" x2="12" y2="24" stroke="currentColor" stroke-width="1" />
+              <line x1="0" y1="12" x2="24" y2="12" stroke="currentColor" stroke-width="1" />
+            </svg>
+            typesafe · jev · system one — decisión calibrada por bloque
+          </p>
+          <h1 class="hero-titulo">
+            <span class="linea-a">DECISIÓN</span>
+            <span class="linea-b"><em>por</em> bloque<span class="ast">.</span></span>
+          </h1>
+          <p class="hero-desc">
+            El código calcula el estado. Jev interpreta. El código aplica la
+            política. La ejecución coloca la orden. Una batería de seis juicios
+            atómicos por bloque, al coste de latencia de uno.
+          </p>
+          <div class="hero-chips" id="heroChips">
+            <span class="metachip">par <b id="hcPar">—</b></span>
+            <span class="metachip">bloque <b id="hcBloque">—</b></span>
+            <span class="metachip">latencia <b id="hcLatencia">—</b></span>
+            <span class="metachip">respaldo <b id="hcRespaldo">—</b></span>
+          </div>
+        </div>
+
+        <div class="hero-poster" aria-hidden="true">
+          <div class="poster-marco">
+            <svg class="regmark rm-tl" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1" />
+              <line x1="12" y1="0" x2="12" y2="24" stroke="currentColor" stroke-width="1" />
+              <line x1="0" y1="12" x2="24" y2="12" stroke="currentColor" stroke-width="1" />
+            </svg>
+            <div class="poster-halftone"></div>
+            <div class="poster-lienzo">
+              <div class="poster-precio" id="posterMid">0.000000</div>
+              <div class="poster-etq">mid · <span id="posterPar">—</span></div>
+              <div class="poster-mini">
+                <span>bid <b id="posterBid">—</b></span>
+                <span>ask <b id="posterAsk">—</b></span>
+              </div>
+              <svg class="anotacion" viewBox="0 0 220 90" aria-hidden="true">
+                <ellipse
+                  cx="110"
+                  cy="45"
+                  rx="96"
+                  ry="34"
+                  fill="none"
+                  stroke="var(--terra)"
+                  stroke-width="2"
+                  stroke-dasharray="4 3"
+                  transform="rotate(-7 110 45)"
+                />
+              </svg>
+            </div>
+            <span class="poster-cap">fig. 01 — última decisión en vivo</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banda marquee -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-in" id="marquee">
+        <span>estado determinista</span><i>✳</i><span>juicio probabilístico</span
+        ><i>✳</i><span>umbrales en código</span><i>✳</i><span>Avellaneda–Stoikov</span
+        ><i>✳</i><span>vetos duros de riesgo</span><i>✳</i><span>escalera de respaldo</span
+        ><i>✳</i><span>calibración RLCD</span><i>✳</i><span>Kelly fraccionario</span
+        ><i>✳</i>
+      </div>
+    </div>
+
+    <!-- Banda de cifras -->
+    <section class="stats" id="stats" aria-label="Métricas de sesión">
+      <div class="stat"><span class="stat-etq">bloques</span><span class="stat-val" id="stBloques">—</span></div>
+      <div class="stat"><span class="stat-etq">decisiones</span><span class="stat-val" id="stDecisiones">—</span></div>
+      <div class="stat"><span class="stat-etq">fills</span><span class="stat-val" id="stFills">—</span></div>
+      <div class="stat"><span class="stat-etq">pnl usd</span><span class="stat-val" id="stPnl">—</span></div>
+      <div class="stat"><span class="stat-etq">coste jev</span><span class="stat-val" id="stCoste">—</span></div>
+      <div class="stat"><span class="stat-etq">tardíos</span><span class="stat-val" id="stTardios">—</span></div>
+    </section>
+
+    <!-- Panel principal -->
+    <main id="panel" class="panel">
+      <div class="panel-grid">
+        <!-- Order book -->
+        <section class="tarjeta libro" id="libro">
+          <div class="sec-head">
+            <span class="idx">01 /</span>
+            <h2>order <em>book</em></h2>
+            <span class="sec-nota" id="libroSpread">— bps</span>
+          </div>
+          <div class="libro-cols">
+            <ol class="libro-lado asks" id="asks" reversed aria-label="Asks"></ol>
+            <div class="libro-mid">
+              <span class="libro-mid-etq">mid</span>
+              <span class="libro-mid-val" id="libroMid">—</span>
+            </div>
+            <ol class="libro-lado bids" id="bids" aria-label="Bids"></ol>
+          </div>
+        </section>
+
+        <!-- Batería de juicios -->
+        <section class="tarjeta bateria" id="bateria">
+          <div class="sec-head">
+            <span class="idx">02 /</span>
+            <h2>batería de <em>juicios</em></h2>
+            <span class="sec-nota" id="bateriaOrigen">—</span>
+          </div>
+          <div class="juicios" id="juicios">
+            <p class="vacio">Esperando la primera decisión…</p>
+          </div>
+        </section>
+
+        <!-- Decisión + política + precios -->
+        <section class="tarjeta decision" id="decision">
+          <div class="sec-head">
+            <span class="idx">03 /</span>
+            <h2><em>decisión</em> y precios</h2>
+            <span class="sec-nota" id="decisionNivel">NORMAL</span>
+          </div>
+
+          <div class="accion-bloque">
+            <span class="accion-etq">acción</span>
+            <span class="accion-val" id="accionVal">—</span>
+          </div>
+          <p class="accion-motivo" id="accionMotivo">—</p>
+
+          <div class="precios-tabla">
+            <div class="precio-fila"><span>reserva</span><b id="pReserva">—</b></div>
+            <div class="precio-fila"><span>spread AS</span><b id="pSpread">—</b></div>
+            <div class="precio-fila compra"><span>compra</span><b id="pCompra">—</b></div>
+            <div class="precio-fila venta"><span>venta</span><b id="pVenta">—</b></div>
+            <div class="precio-fila"><span>kelly</span><b id="pKelly">—</b></div>
+          </div>
+
+          <div class="vetos" id="vetos" hidden>
+            <span class="vetos-etq">vetos de riesgo</span>
+            <ul id="vetosLista"></ul>
+          </div>
+        </section>
+
+        <!-- Posición -->
+        <section class="tarjeta posicion" id="posicion">
+          <div class="sec-head">
+            <span class="idx">04 /</span>
+            <h2><em>posición</em> y P&amp;L</h2>
+            <span class="sec-nota" id="posDryRun">—</span>
+          </div>
+          <div class="pos-grid">
+            <div class="pos-cel"><span>lado</span><b id="posLado">plano</b></div>
+            <div class="pos-cel"><span>tamaño</span><b id="posTamano">0</b></div>
+            <div class="pos-cel"><span>entrada</span><b id="posEntrada">—</b></div>
+            <div class="pos-cel"><span>no realizado</span><b id="posNoReal">—</b></div>
+            <div class="pos-cel ancho"><span>pnl realizado</span><b id="posReal">—</b></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Registro en vivo (sección oscura) -->
+    <section class="feed" id="feed">
+      <div class="feed-head">
+        <div class="sec-head oscuro">
+          <span class="idx">05 /</span>
+          <h2>registro en <em>vivo</em></h2>
+        </div>
+        <span class="feed-cont" id="feedCont">0 bloques</span>
+      </div>
+      <div class="feed-panel">
+        <div class="feed-toolbar">
+          <span class="feed-tool-etq">bloque · decisión · latencia · fill</span>
+          <span class="feed-tool-der" id="feedVersion">—</span>
+        </div>
+        <div class="feed-cuerpo" id="feedCuerpo" role="log" aria-live="polite">
+          <p class="feed-vacio">Conectando al flujo de bloques…</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Calibración (el contrato honesto: ¿P(alza) coincide con la realidad?) -->
+    <section class="calib" id="calibracion">
+      <div class="sec-head">
+        <span class="idx">06 /</span>
+        <h2>calibración <em>honesta</em></h2>
+        <span class="sec-nota" id="calibEstado">— muestras</span>
+      </div>
+      <p class="calib-intro">
+        Si Jev dice P(alza) = 0.80, ¿sube el mid el 80% de las veces en este
+        venue? El triple decisión · probabilidad · resultado se resuelve tras el
+        horizonte y se registra para verificar la calibración.
+      </p>
+      <div class="calib-metricas">
+        <div class="calib-cel"><span>brier</span><b id="calibBrier">—</b></div>
+        <div class="calib-cel"><span>log loss</span><b id="calibLogLoss">—</b></div>
+        <div class="calib-cel"><span>ece</span><b id="calibEce">—</b></div>
+        <div class="calib-cel"><span>acierto dir.</span><b id="calibAcierto">—</b></div>
+        <div class="calib-cel"><span>resueltos</span><b id="calibResueltos">—</b></div>
+        <div class="calib-cel"><span>pendientes</span><b id="calibPendientes">—</b></div>
+      </div>
+      <div class="calib-fiab">
+        <div class="calib-fiab-head">
+          <span>curva de fiabilidad</span>
+          <span class="calib-fiab-ley">prob. prevista · frecuencia real</span>
+        </div>
+        <div class="calib-bins" id="calibBins">
+          <p class="calib-vacio">Sin muestras resueltas todavía. Deja correr el bot al menos un horizonte de bloques.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="pie">
+      <div class="pie-ghost" aria-hidden="true">JEV·TRADER</div>
+      <div class="pie-fila">
+        <span>Decisión rápida, edge sigue siendo tu trabajo.</span>
+        <span class="pie-sep">·</span>
+        <span>estado → jev → política → riesgo → ejecución</span>
+        <span class="pie-sep">·</span>
+        <span>© 2026 · página de referencia, no oficial</span>
+      </div>
+    </footer>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
