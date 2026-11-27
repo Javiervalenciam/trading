@@ -41,4 +41,10 @@ export interface Venue {
 
   /** IDs de las órdenes vivas conocidas en el libro. */
   ordenesVivas(): number[];
+
+  /**
+   * Cancela TODAS las órdenes vivas. Obligatorio para un venue real: lo usan la
+   * pausa, el interruptor KILL y el comando /parar de Telegram.
+   */
+  cancelarTodo?(): Promise<void>;
 }

@@ -68,8 +68,21 @@ export interface Config {
   };
 
   servidor: {
+    /** Interfaz de escucha. Por defecto solo loopback (el panel no tiene auth). */
+    host: string;
     puerto: number;
     dataDir: string;
+  };
+
+  seguridad: {
+    /** Si este archivo existe, el trader se detiene en el siguiente bloque. */
+    archivoKill: string;
+  };
+
+  telegram: {
+    token: string;
+    /** IDs numéricos de usuario autorizados. Lista vacía ⇒ bot desactivado. */
+    chatIds: number[];
   };
 }
 
@@ -118,8 +131,20 @@ export function cargarConfig(): Config {
       kellyMax: numero("KELLY_MAX", 0.25),
     },
     servidor: {
+      host: texto("HOST", "127.0.0.1"),
       puerto: numero("PUERTO", 8787),
       dataDir: texto("DATA_DIR", "./data"),
+    },
+    seguridad: {
+      archivoKill: texto("ARCHIVO_KILL", "./KILL"),
+    },
+    telegram: {
+      token: texto("TELEGRAM_BOT_TOKEN"),
+      chatIds: texto("TELEGRAM_CHAT_IDS")
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s !== "")
+        .map(Number),
     },
   };
 }

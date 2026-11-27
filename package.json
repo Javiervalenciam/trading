@@ -12,7 +12,9 @@
     "build": "tsc -p tsconfig.build.json",
     "serve": "node --env-file=.env dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --test --import tsx test/**/*.test.ts"
+    "test": "node --test --import tsx test/**/*.test.ts",
+    "seguridad:escanear": "node scripts/escanear-secretos.mjs --todo",
+    "seguridad:hooks": "git config core.hooksPath .githooks"
   },
   "keywords": [
     "trading",

@@ -10,10 +10,20 @@ import { ClienteJev, ModeloMock, type ModeloDecision } from "./jev/modelo.js";
 import { crearVenue } from "./venue/index.js";
 import { Trader } from "./loop/trader.js";
 import { crearServidor } from "./servidor/servidor.js";
+import { instalarRedaccionConsola } from "./seguridad/redactar.js";
+import { aplicarGuardias } from "./seguridad/guardias.js";
+import { BotTelegram } from "./telegram/bot.js";
 
 async function main(): Promise<void> {
+  // Lo primero: que ningún secreto pueda llegar a la consola.
+  instalarRedaccionConsola();
+
   await cargarDotEnv();
   const config = cargarConfig();
+
+  // Si algo es inseguro (URL de API sospechosa, modo real sin confirmar,
+  // clave privada en Colab, bot de Telegram abierto...), no se arranca.
+  aplicarGuardias(config);
 
   // Selección del modelo de decisión.
   let modelo: ModeloDecision;
@@ -44,12 +54,24 @@ async function main(): Promise<void> {
 
   servidor.escuchar();
 
-  // Cierre ordenado.
+  // Control remoto por Telegram (solo reducción de riesgo; ver SECURITY.md).
+  let bot: BotTelegram | null = null;
+  if (config.telegram.token) {
+    bot = new BotTelegram({
+      token: config.telegram.token,
+      chatIds: config.telegram.chatIds,
+      trader,
+    });
+    await bot.iniciar();
+    console.log(`Telegram activo para ${config.telegram.chatIds.length} usuario(s) autorizado(s).`);
+  }
+
+  // Cierre ordenado: cancela órdenes vivas antes de salir.
   const cerrar = () => {
     console.log("\nDeteniendo el trader...");
-    trader.detener();
+    bot?.detener();
     servidor.cerrar();
-    process.exit(0);
+    void trader.parar("cierre del proceso").finally(() => process.exit(0));
   };
   process.on("SIGINT", cerrar);
   process.on("SIGTERM", cerrar);

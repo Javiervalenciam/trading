@@ -13,12 +13,31 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Config } from "../config/index.js";
 import type { Trader } from "../loop/trader.js";
 
-const DIR_WEB = fileURLToPath(new URL("../../web", import.meta.url));
+const DIR_WEB = resolve(fileURLToPath(new URL("../../web", import.meta.url)));
+
+/**
+ * ¿La cabecera Host es la esperada? Bloquea ataques de DNS rebinding, con los
+ * que una web maliciosa abierta en tu navegador podría leer el panel local.
+ */
+export function hostPermitido(cabecera: string | undefined, puerto: number): boolean {
+  if (!cabecera) return false;
+  const permitidos = new Set([
+    `localhost:${puerto}`,
+    `127.0.0.1:${puerto}`,
+    `[::1]:${puerto}`,
+  ]);
+  return permitidos.has(cabecera.toLowerCase());
+}
+
+/** ¿`destino` está dentro de `base`? (con separador: "web2" no cuenta como "web"). */
+export function dentroDe(base: string, destino: string): boolean {
+  return destino === base || destino.startsWith(base + sep);
+}
 
 const TIPOS_MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -31,8 +50,24 @@ const TIPOS_MIME: Record<string, string> = {
 
 export function crearServidor(config: Config, trader: Trader) {
   const servidor = createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+    // Solo lectura: el panel nunca acepta nada que no sea GET.
+    if (req.method !== "GET") {
+      res.writeHead(405, { allow: "GET" });
+      res.end();
+      return;
+    }
+    // Anti DNS-rebinding. Solo se exige cuando escuchamos en loopback.
+    if (esLoopbackHost(config.servidor.host) && !hostPermitido(req.headers.host, config.servidor.puerto)) {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Host no permitido");
+      return;
+    }
+
+    const url = new URL(req.url ?? "/", `http://localhost:${config.servidor.puerto}`);
     const ruta = url.pathname;
+    res.setHeader("x-content-type-options", "nosniff");
+    res.setHeader("referrer-policy", "no-referrer");
+    res.setHeader("x-frame-options", "DENY");
 
     try {
       if (ruta === "/api/estado") return enviarEstado(res, config, trader);
@@ -41,16 +76,18 @@ export function crearServidor(config: Config, trader: Trader) {
       if (ruta === "/api/eventos") return abrirSSE(req, res, trader);
       return await servirEstatico(res, ruta);
     } catch (e) {
+      // El detalle va al log (redactado); al cliente solo un mensaje genérico.
+      console.error("Error en el servidor:", e);
       res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-      res.end("Error interno: " + (e as Error).message);
+      res.end("Error interno");
     }
   });
 
   return {
     escuchar() {
-      servidor.listen(config.servidor.puerto, () => {
+      servidor.listen(config.servidor.puerto, config.servidor.host, () => {
         console.log(
-          `\n  Dashboard:  http://localhost:${config.servidor.puerto}\n` +
+          `\n  Dashboard:  http://${config.servidor.host}:${config.servidor.puerto}\n` +
             `  Modelo:     ${config.modelo}\n` +
             `  Venue:      ${config.mercado.venue} (${config.mercado.par})\n` +
             `  Dry-run:    ${config.cadena.dryRun ? "sí (fills simulados)" : "no (ÓRDENES REALES)"}\n`,
@@ -61,6 +98,10 @@ export function crearServidor(config: Config, trader: Trader) {
       servidor.close();
     },
   };
+}
+
+function esLoopbackHost(host: string): boolean {
+  return host === "127.0.0.1" || host === "localhost" || host === "::1";
 }
 
 function enviarEstado(res: ServerResponse, config: Config, trader: Trader): void {
@@ -119,10 +160,17 @@ function escribirEvento(res: ServerResponse, tipo: string, datos: unknown): void
 }
 
 async function servirEstatico(res: ServerResponse, ruta: string): Promise<void> {
-  const relativo = ruta === "/" ? "index.html" : ruta.replace(/^\//, "");
-  // Previene path traversal.
+  let relativo = ruta === "/" ? "index.html" : ruta.replace(/^\//, "");
+  try {
+    relativo = decodeURIComponent(relativo);
+  } catch {
+    res.writeHead(400);
+    res.end("Petición inválida");
+    return;
+  }
+  // Previene path traversal (con separador, y rechaza bytes nulos).
   const destino = normalize(join(DIR_WEB, relativo));
-  if (!destino.startsWith(DIR_WEB)) {
+  if (relativo.includes("\0") || !dentroDe(DIR_WEB, destino)) {
     res.writeHead(403);
     res.end("Prohibido");
     return;

@@ -87,9 +87,21 @@ order book sintético, ejecuta el pipeline completo y sirve el dashboard.
 
 Abre el dashboard en **http://localhost:8787**.
 
-> **Seguridad:** el dashboard no incluye autenticación; está pensado para uso
-> local (`localhost`). No lo expongas a una red pública sin poner delante un
-> proxy con control de acceso.
+> **Seguridad:** el dashboard no incluye autenticación; solo escucha en
+> `127.0.0.1` (variable `HOST`). No lo expongas a una red pública sin poner
+> delante un proxy con control de acceso. **Lee [SECURITY.md](SECURITY.md)**
+> antes de poner claves reales: el arranque se bloquea si la configuración es
+> insegura, el modo real exige confirmación explícita y `PRIVATE_KEY` nunca se
+> admite en Google Colab.
+
+## Control por Telegram y Google Colab
+
+Con `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_IDS` definidos, el bot responde a
+`/estado`, `/pnl`, `/pausa`, `/parar` y `/reanudar` (solo en dry-run). Por
+Telegram **solo se puede reducir el riesgo**, nunca operar. El cuaderno
+`colab/jev_trader_colab.ipynb` lo ejecuta en Colab en dry-run, con los secretos
+en Colab Secrets y el código fijado a un commit revisado. Colab no es un VPS:
+detalles y límites en [SECURITY.md](SECURITY.md).
 
 ## Pasar a Jev real
 

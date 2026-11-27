@@ -16,6 +16,7 @@
  * siguiente bloque, se MANTIENE. Nunca se cotiza sobre estado obsoleto.
  */
 
+import { existsSync } from "node:fs";
 import type { Config } from "../config/index.js";
 import { RegistroCalibracion } from "../calibracion/registro.js";
 import { construirBateria, interpretar } from "../jev/bateria.js";
@@ -56,6 +57,8 @@ export class Trader {
   private equityUsd = 1000; // equity nocional inicial
   private pnlDiarioUsd = 0;
   private corriendo = false;
+  private pausado = false;
+  private motivoParada = "";
   private oyentes: Set<OyenteBloque> = new Set();
 
   private totales: Totales = {
@@ -141,11 +144,50 @@ export class Trader {
     };
   }
 
+  /** Estado resumido y de solo lectura (para Telegram y el panel). */
+  get resumen() {
+    return {
+      corriendo: this.corriendo,
+      pausado: this.pausado,
+      motivoParada: this.motivoParada,
+      dryRun: this.config.cadena.dryRun,
+      inventario: this.inventario,
+      equityUsd: this.equityUsd,
+      pnlDiarioUsd: this.pnlDiarioUsd,
+      nivelRespaldo: this.ultimoEvento?.nivelRespaldo ?? null,
+      totales: { ...this.totales },
+    };
+  }
+
+  /** Deja de cotizar (y cancela órdenes vivas si el venue lo soporta). */
+  async pausar(motivo = "manual"): Promise<void> {
+    this.pausado = true;
+    this.motivoParada = motivo;
+    await this.venue.cancelarTodo?.();
+  }
+
+  reanudar(): void {
+    this.pausado = false;
+    this.motivoParada = "";
+  }
+
+  /** Parada de emergencia: cancela órdenes y termina el loop. */
+  async parar(motivo = "manual"): Promise<void> {
+    await this.pausar(motivo);
+    this.detener();
+  }
+
   /** Arranca el loop. Se ejecuta hasta llamar a `detener()`. */
   async arrancar(): Promise<void> {
     this.corriendo = true;
     while (this.corriendo) {
       const t0 = Date.now();
+      // Interruptor de emergencia por archivo: `echo > KILL` desde cualquier sitio.
+      if (existsSync(this.config.seguridad.archivoKill)) {
+        console.error(`[seguridad] Archivo ${this.config.seguridad.archivoKill} detectado: parando.`);
+        await this.parar("archivo KILL");
+        break;
+      }
       try {
         await this.procesarBloque();
       } catch (e) {
@@ -164,6 +206,8 @@ export class Trader {
 
   /** Procesa un bloque completo (las nueve etapas). */
   private async procesarBloque(): Promise<void> {
+    if (this.pausado) return; // pausa manual: no se lee, no se cotiza.
+
     // Etapa 1: feed.
     let libro;
     try {
