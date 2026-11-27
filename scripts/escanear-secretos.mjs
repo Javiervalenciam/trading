@@ -48,7 +48,7 @@ const PATRONES = [
 ];
 
 /** Valores que son claramente marcadores de posición. */
-const PLACEHOLDER = /(?:ejemplo|example|placeholder|tu[_-]?clave|your[_-]?key|xxxx|\*{4,}|<[^>]+>|process\.env|os\.environ|getenv)/i;
+const PLACEHOLDER = /(?:ejemplo|example|placeholder|tu[_-]?clave|your[_-]?key|xxxx|\*{4,}|<[^>]+>|process\.env|os\.environ|getenv|\b(?:config|this|opciones|opts?|options|env|o)\.[A-Za-z_])/i;
 
 function git(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

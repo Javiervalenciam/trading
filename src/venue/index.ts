@@ -10,6 +10,7 @@ import type { Config } from "../config/index.js";
 import type { Venue } from "./venue.js";
 import { VenueSimulado } from "./venueSimulado.js";
 import { VenueBinancePaper } from "./binancePaper.js";
+import { VenueBinanceTestnet } from "./binanceTestnet.js";
 
 export type { Venue, PeticionOrden } from "./venue.js";
 
@@ -27,6 +28,16 @@ export function crearVenue(config: Config): Venue {
     case "binance-paper":
       return new VenueBinancePaper({
         par: config.mercado.par,
+        comisionBps: config.mercado.comisionMakerBps,
+        feed: config.mercado.feed,
+      });
+
+    // Órdenes REALES en el Spot Testnet de Binance (saldos ficticios): valida la ejecución.
+    case "binance-testnet":
+      return new VenueBinanceTestnet({
+        par: config.mercado.par,
+        apiKey: config.binance.testnetApiKey,
+        apiSecret: config.binance.testnetApiSecret,
         comisionBps: config.mercado.comisionMakerBps,
         feed: config.mercado.feed,
       });

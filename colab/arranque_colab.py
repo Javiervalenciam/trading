@@ -11,8 +11,9 @@
 # - **Gasta lo mínimo**: Entorno de ejecución → *Cambiar tipo de entorno de ejecución* →
 #   **CPU** (sin GPU ni TPU) y RAM estándar. Este bot usa una fracción de un núcleo.
 #   (Una CPU consume muy pocas unidades por hora; compruébalo en *Ver recursos*.)
-# - Usa **precios reales de Binance por datos públicos: no hace falta API key de Binance**.
-#   El dinero es ficticio y las operaciones llegan a tu Telegram.
+# - `binance-paper` usa **precios reales de Binance por datos públicos: sin API key**.
+#   `binance-testnet` necesita claves **del Spot Testnet** (testnet.binance.vision), nunca de tu
+#   cuenta real. En ambos el dinero es ficticio y las operaciones llegan a tu Telegram.
 #
 # Secrets que usa (ninguno es obligatorio salvo Telegram):
 # `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS`, `TYPESAFE_API_KEY` (opcional),
@@ -36,14 +37,31 @@ assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+\.git", REPO_URL), "REP
 assert re.fullmatch(r"[0-9a-f]{40}", COMMIT), "Pon el hash completo del commit revisado (git rev-parse HEAD)"
 
 # --- Paper trading con precios REALES de Binance (datos públicos, SIN API key) ---
-PAR = "HAEDALUSDT"          # par de Binance con varios ticks de spread. Elige con: node scripts/pares-binance.mjs
+# Dos modos, ambos con dinero ficticio:
+#   "binance-paper"   precios REALES de Binance, fills simulados (sirve para medir rentabilidad). Sin claves.
+#   "binance-testnet" órdenes de prueba REALES en el Spot Testnet (sirve para validar la ejecución; su
+#                     libro no es el mercado real, no mide rentabilidad). Necesita claves DEL TESTNET.
+VENUE = "binance-paper"
+PERFILES = {
+    "binance-paper": dict(
+        PAR="HAEDALUSDT",       # par con varios ticks de spread. Elige con: node scripts/pares-binance.mjs
+        TAMANO_ORDEN="7000",    # tamaño en MONEDA BASE (aquí ~170 USD). Ajústalo al precio del par.
+        INVENTARIO_MAX="40000",
+        SPREAD_MIN_BPS="18",    # con 10 bps de comisión por lado el equilibrio ronda los 20 bps: se cotiza
+                                # justo por debajo a propósito, para ver operaciones y medir la pérdida real
+    ),
+    "binance-testnet": dict(
+        PAR="BTCUSDT",          # el testnet solo tiene pares principales
+        TAMANO_ORDEN="0.002",   # ~120 USD ficticios
+        INVENTARIO_MAX="0.01",
+        SPREAD_MIN_BPS="0",     # BTC en el testnet tiene 1 tick de spread; aquí interesa la ejecución, no el beneficio
+    ),
+}
+assert VENUE in PERFILES, "VENUE no válido"
+PERFIL = PERFILES[VENUE]
 BLOQUE_MS = "1000"          # 1 decisión por segundo: bajo consumo y muy por debajo de los límites de Binance
-TAMANO_ORDEN = "7000"       # tamaño en MONEDA BASE (aquí ~170 USD). Ajústalo al precio del par.
-INVENTARIO_MAX = "40000"    # ~1000 USD de inventario máximo
-SPREAD_MIN_BPS = "18"       # con 10 bps de comisión por lado el punto de equilibrio ronda los 20 bps:
-                            # a propósito se cotiza justo por debajo para ver operaciones y medir la pérdida real
 FEE_MAKER_BPS = "10"        # comisión maker simulada (Binance spot VIP 0; 7,5 con BNB). No la bajes para "mejorar" el resultado.
-assert re.fullmatch(r"[A-Z0-9]{5,15}", PAR), "PAR no válido"
+assert re.fullmatch(r"[A-Z0-9]{5,15}", PERFIL["PAR"]), "PAR no válido"
 
 # %% [markdown]
 # ## 2. Secretos desde Colab Secrets (nunca en el código ni en variables visibles)
@@ -65,9 +83,12 @@ TELEGRAM_BOT_TOKEN = secreto("TELEGRAM_BOT_TOKEN", obligatorio=True)
 TELEGRAM_CHAT_IDS = secreto("TELEGRAM_CHAT_IDS", obligatorio=True)
 TYPESAFE_API_KEY = secreto("TYPESAFE_API_KEY")
 GITHUB_TOKEN = secreto("GITHUB_TOKEN")
+# Solo claves del TESTNET de Binance (saldos ficticios). Jamás claves de tu cuenta real.
+BINANCE_TESTNET_API_KEY = secreto("BINANCE_TESTNET_API_KEY", obligatorio=(VENUE == "binance-testnet"))
+BINANCE_TESTNET_API_SECRET = secreto("BINANCE_TESTNET_API_SECRET", obligatorio=(VENUE == "binance-testnet"))
 
 assert re.fullmatch(r"\d+(,\s*\d+)*", TELEGRAM_CHAT_IDS), "TELEGRAM_CHAT_IDS: solo IDs numéricos de usuario separados por comas"
-print("Secretos cargados:", [n for n, v in [("telegram", TELEGRAM_BOT_TOKEN), ("chat_ids", TELEGRAM_CHAT_IDS), ("typesafe", TYPESAFE_API_KEY), ("github", GITHUB_TOKEN)] if v])
+print("Secretos cargados:", [n for n, v in [("telegram", TELEGRAM_BOT_TOKEN), ("chat_ids", TELEGRAM_CHAT_IDS), ("typesafe", TYPESAFE_API_KEY), ("github", GITHUB_TOKEN), ("binance_testnet", BINANCE_TESTNET_API_KEY)] if v])
 
 # %% [markdown]
 # ## 3. Descargar el código en la versión exacta que revisaste
@@ -110,12 +131,9 @@ entorno = {
     "COLAB_RELEASE_TAG": os.environ.get("COLAB_RELEASE_TAG", "colab"),  # activa la guardia anti-PRIVATE_KEY
     "MODELO": "jev" if TYPESAFE_API_KEY else "mock",  # mock = gratis; jev gasta saldo de TypeSafe en cada bloque
     "TYPESAFE_API_KEY": TYPESAFE_API_KEY,
-    "VENUE": "binance-paper",
-    "PAR": PAR,
+    "VENUE": VENUE,
+    **PERFIL,  # PAR, TAMANO_ORDEN, INVENTARIO_MAX, SPREAD_MIN_BPS
     "BLOQUE_MS": BLOQUE_MS,
-    "TAMANO_ORDEN": TAMANO_ORDEN,
-    "INVENTARIO_MAX": INVENTARIO_MAX,
-    "SPREAD_MIN_BPS": SPREAD_MIN_BPS,
     "FEE_MAKER_BPS": FEE_MAKER_BPS,
     "FEED": "auto",  # WebSocket si el Node de Colab lo trae (22+); si no, REST cada segundo
     "NODE_OPTIONS": "--max-old-space-size=192",  # tope de memoria: el bot necesita muy poco
@@ -128,6 +146,9 @@ entorno = {
     "ARCHIVO_KILL": "/content/KILL",
     # PRIVATE_KEY: deliberadamente ausente.
 }
+if VENUE == "binance-testnet":
+    entorno["BINANCE_TESTNET_API_KEY"] = BINANCE_TESTNET_API_KEY
+    entorno["BINANCE_TESTNET_API_SECRET"] = BINANCE_TESTNET_API_SECRET
 os.makedirs(entorno["DATA_DIR"], exist_ok=True)
 if os.path.exists(entorno["ARCHIVO_KILL"]):
     os.remove(entorno["ARCHIVO_KILL"])

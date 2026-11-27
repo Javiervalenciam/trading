@@ -28,6 +28,11 @@ export const VARIABLES_SECRETAS = [
   "GEMINI_API_KEY",
   "ALPACA_KEY",
   "ALPACA_SECRET",
+  "BINANCE_TESTNET_API_KEY",
+  "BINANCE_TESTNET_API_SECRET",
+  // Por si alguien pone por error claves de la red real: que tampoco se impriman.
+  "BINANCE_API_KEY",
+  "BINANCE_API_SECRET",
 ] as const;
 
 const MARCA = "[REDACTADO]";

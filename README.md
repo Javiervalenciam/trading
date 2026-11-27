@@ -102,6 +102,15 @@ Binance por WebSocket público, **sin API key**, con dinero ficticio y comisión
 maker simulada (`FEE_MAKER_BPS`, 10 por defecto). Cada operación se guarda en
 `data/operaciones.jsonl` y se avisa por Telegram. Ver `.env.example`.
 
+## Spot Testnet de Binance
+
+`VENUE=binance-testnet` coloca órdenes post-only **reales en el testnet** (saldos
+ficticios) con firma HMAC-SHA256, y lee los fills de la cuenta. Sirve para
+robustecer la ejecución (rechazos, fills parciales, límites, desfase de reloj);
+la rentabilidad se mide con `binance-paper`. Necesita claves **del testnet**
+(`BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET`): ver `.env.example`
+y [SECURITY.md](SECURITY.md).
+
 ## Control por Telegram y Google Colab
 
 Con `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_IDS` definidos, el bot responde a

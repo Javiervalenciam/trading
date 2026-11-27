@@ -83,6 +83,19 @@ export interface Config {
     archivoKill: string;
   };
 
+  jornada: {
+    /** Horario de trabajo en hora local, p. ej. "L-V 08:00-17:00; S 08:00-11:00". Vacío = 24/7. */
+    horario: string;
+    /** Para pruebas manuales: arrancar aunque se esté fuera de horario. */
+    ignorarHorario: boolean;
+  };
+
+  /** Claves del Spot TESTNET de Binance (dinero ficticio). Nunca claves de la red real. */
+  binance: {
+    testnetApiKey: string;
+    testnetApiSecret: string;
+  };
+
   telegram: {
     token: string;
     /** IDs numéricos de usuario autorizados. Lista vacía ⇒ bot desactivado. */
@@ -147,6 +160,14 @@ export function cargarConfig(): Config {
     },
     seguridad: {
       archivoKill: texto("ARCHIVO_KILL", "./KILL"),
+    },
+    jornada: {
+      horario: texto("HORARIO", "L-V 08:00-17:00; S 08:00-11:00"),
+      ignorarHorario: texto("IGNORAR_HORARIO") === "1",
+    },
+    binance: {
+      testnetApiKey: texto("BINANCE_TESTNET_API_KEY"),
+      testnetApiSecret: texto("BINANCE_TESTNET_API_SECRET"),
     },
     telegram: {
       token: texto("TELEGRAM_BOT_TOKEN"),

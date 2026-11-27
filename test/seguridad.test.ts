@@ -215,7 +215,7 @@ test("telegram: no existe ningún comando para operar ni cambiar límites", asyn
   const { t, llamadas } = trederFalso(true);
   for (const c of ["/comprar 100", "/vender", "/limite 99999", "/set PRIVATE_KEY x", "/env", "/config"]) {
     const r = await ejecutarComando(c, t);
-    assert.ok(r.includes("no reconocido"), c);
+    assert.ok(r.includes("No conozco ese comando"), c);
   }
   assert.deepEqual(llamadas, []);
 });

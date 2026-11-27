@@ -52,20 +52,104 @@ export function mensajeAutorizado(m: MensajeTg, permitidos: readonly number[]): 
 
 const dinero = (n: number) => (n >= 0 ? "+" : "") + n.toFixed(2);
 
+/**
+ * Lista ÚNICA de comandos: alimenta el menú de Telegram (botón "Menú") y /ayuda.
+ * Ninguno opera ni cambia límites: solo consultar, pausar o parar.
+ */
+export const COMANDOS: readonly { comando: string; descripcion: string }[] = [
+  { comando: "estado", descripcion: "Qué está haciendo el bot ahora mismo" },
+  { comando: "balance", descripcion: "Balance de hoy: cuánto gana o pierde" },
+  { comando: "historial", descripcion: "Balances de los últimos días y acumulado" },
+  { comando: "operaciones", descripcion: "Últimas compras y ventas ejecutadas" },
+  { comando: "ultima", descripcion: "Última decisión del bot y por qué la tomó" },
+  { comando: "explicar", descripcion: "Cómo funciona el bot, en palabras sencillas" },
+  { comando: "parametros", descripcion: "Par, tamaño, límites de riesgo y horario" },
+  { comando: "pausa", descripcion: "Deja de operar y cancela las órdenes" },
+  { comando: "reanudar", descripcion: "Vuelve a operar (solo con dinero ficticio)" },
+  { comando: "parar", descripcion: "Parada de emergencia" },
+  { comando: "ayuda", descripcion: "Lista de comandos" },
+];
+
 export const AYUDA =
-  "Comandos:\n" +
-  "/estado  estado del bot\n" +
-  "/pnl  resultado del día\n" +
-  "/operaciones  últimas operaciones ejecutadas\n" +
-  "/rentabilidad  PnL neto, comisiones y fills\n" +
-  "/pausa  deja de cotizar y cancela órdenes\n" +
-  "/reanudar  vuelve a cotizar (solo en dry-run)\n" +
-  "/parar  parada de emergencia\n" +
-  "/ayuda  esta ayuda";
+  "Comandos del bot (también en el botón «Menú»):\n\n" +
+  COMANDOS.map((c) => `/${c.comando} — ${c.descripcion}`).join("\n") +
+  "\n\nPor seguridad, desde Telegram solo se puede consultar, pausar o parar. Nunca operar ni cambiar límites.";
+
+export const DESCRIPCION_BOT =
+  "Bot de trading en pruebas. Opera con dinero FICTICIO usando precios reales de Binance. " +
+  "Te avisa de cada operación, te explica sus decisiones y al final del día te envía el balance. " +
+  "Solo responde a su dueño.";
+export const DESCRIPCION_CORTA = "Bot de trading en pruebas (dinero ficticio). Solo responde a su dueño.";
+
+const ACCIONES: Record<string, string> = {
+  mantener: "esperar, sin poner órdenes",
+  cotizar_compra: "poner una orden de compra",
+  cotizar_venta: "poner una orden de venta",
+  cotizar_ambos: "cotizar en los dos lados",
+  ensanchar: "cotizar con más margen (spread más ancho)",
+  aplanar: "cerrar la posición abierta",
+};
+const accion = (a: string) => ACCIONES[a] ?? a;
+
+export const EXPLICACION =
+  "CÓMO FUNCIONA EL BOT\n\n" +
+  "1) Cada segundo lee el libro de órdenes y los últimos trades del par en Binance (precios reales).\n" +
+  "2) Calcula con código el estado del mercado: precio medio, spread, volatilidad, desequilibrio entre compradores y vendedores, y su propia posición.\n" +
+  "3) Un modelo evalúa el contexto: régimen del mercado, si el flujo es «tóxico» (gente mejor informada) y hacia dónde se inclina el precio.\n" +
+  "4) La política decide qué hacer: esperar, comprar, vender, cotizar con más margen o cerrar la posición.\n" +
+  "5) Fija los precios con el modelo Avellaneda-Stoikov: se ofrece a comprar un poco por debajo y a vender un poco por encima, ajustando según lo que ya tiene.\n" +
+  "6) El motor de riesgo tiene la última palabra y veta lo peligroso: spread demasiado pequeño, demasiado inventario o pérdida diaria máxima alcanzada.\n" +
+  "7) Coloca órdenes «solo maker»: nunca cruza el precio, espera a que otro le compre o le venda.\n\n" +
+  "CÓMO GANA (O PIERDE)\n" +
+  "Gana la diferencia entre el precio al que compra y al que vende (el spread). Pierde si el precio se mueve en su contra con posición abierta, y paga comisión en cada operación (0,10 %). " +
+  "Por eso solo es rentable si el spread que captura supera las comisiones.\n\n" +
+  "IMPORTANTE: ahora mismo es DINERO FICTICIO. Estas pruebas sirven para medir si la estrategia sería rentable antes de arriesgar nada.";
 
 export interface ExtrasComando {
   /** Últimas operaciones ejecutadas (para /operaciones). */
   operaciones?: (n: number) => Operacion[];
+  /** Texto del balance del día en curso (para /balance). */
+  balanceHoy?: () => Promise<string>;
+  /** Texto con los balances de días anteriores (para /historial). */
+  historial?: () => Promise<string>;
+  /** Parámetros no secretos (para /parametros). */
+  parametros?: () => string;
+}
+
+/** Explica en lenguaje llano la última decisión del bot. */
+export function explicarUltima(trader: Trader): string {
+  const e = trader.instantanea;
+  if (!e) return "Todavía no ha tomado ninguna decisión.";
+  const hora = new Date(e.ts).toLocaleTimeString("es-ES");
+  const j = e.juicios;
+  const lineas = [
+    `ÚLTIMA DECISIÓN (${hora}, bloque ${e.bloque})`,
+    `Decidió: ${accion(e.decision.accion)}.`,
+    `Por qué: ${e.decision.motivo}`,
+  ];
+  if (e.vetos.length > 0) lineas.push(`Vetos de riesgo: ${e.vetos.join("; ")}`);
+  lineas.push(
+    "",
+    `Mercado: precio ${e.estado.mid} · spread ${Number(e.estado.spreadBps).toFixed(1)} bps`,
+  );
+  if (j) {
+    lineas.push(
+      `Lectura del modelo: régimen ${j.regimen} (${Math.round(j.regimenProb * 100)} %), ` +
+        `probabilidad de subida ${Math.round(j.probAlza * 100)} %, ` +
+        `flujo tóxico ${Math.round(j.toxicidadFlujo * 100)} %, ` +
+        `riesgo de selección adversa ${Math.round(j.riesgoSeleccionAdversa * 100)} %.`,
+    );
+  } else {
+    lineas.push("El modelo no respondió a tiempo en este bloque: por regla, se mantiene.");
+  }
+  if (e.orden) {
+    lineas.push(
+      `Orden: ${e.orden.lado} ${e.orden.tamano} a ${e.orden.precio} → ${
+        e.orden.estado === "revertida" ? "rechazada (cruzaría el precio o es demasiado pequeña)" : e.orden.estado
+      }.`,
+    );
+  }
+  return lineas.join("\n");
 }
 
 /** Ejecuta un comando y devuelve la respuesta. Pura respecto a Telegram (testeable). */
@@ -82,14 +166,34 @@ export async function ejecutarComando(
     case "/ayuda":
       return AYUDA;
 
-    case "/estado":
+    case "/estado": {
+      const ult = trader.instantanea;
       return (
-        `Modo: ${r.dryRun ? "DRY-RUN (simulado)" : "REAL"}\n` +
-        `Estado: ${!r.corriendo ? "parado" : r.pausado ? `pausado (${r.motivoParada})` : "operando"}\n` +
-        `Respaldo: ${r.nivelRespaldo ?? "—"}\n` +
-        `Inventario: ${r.inventario}\n` +
-        `Bloques: ${r.totales.bloques} · fills: ${r.totales.fills}`
+        `ESTADO: ${!r.corriendo ? "⏹ parado" : r.pausado ? `⏸ en pausa (${r.motivoParada})` : "▶️ operando"}\n` +
+        `Dinero: ${r.dryRun ? "FICTICIO (pruebas)" : "REAL"}\n` +
+        `Salud del sistema: ${r.nivelRespaldo ?? "—"}${r.nivelRespaldo === "NORMAL" ? " (todo bien)" : ""}\n` +
+        `Ahora mismo decide: ${ult ? accion(ult.decision.accion) : "—"}\n` +
+        `Posición abierta: ${r.inventario}\n` +
+        `Hoy: ${r.totales.bloques} decisiones, ${r.totales.cotizaciones} órdenes, ${r.totales.fills} ejecutadas\n` +
+        `Resultado de la sesión: ${dinero(r.totales.pnlUsd)} USD\n\n` +
+        `/ultima para ver por qué decide eso · /balance para el resultado del día`
       );
+    }
+
+    case "/balance":
+      return (await extras.balanceHoy?.()) ?? "El balance diario no está disponible.";
+
+    case "/historial":
+      return (await extras.historial?.()) ?? "No hay historial disponible.";
+
+    case "/ultima":
+      return explicarUltima(trader);
+
+    case "/explicar":
+      return EXPLICACION;
+
+    case "/parametros":
+      return extras.parametros?.() ?? "Parámetros no disponibles.";
 
     case "/pnl":
       return (
@@ -116,7 +220,7 @@ export async function ejecutarComando(
 
     case "/pausa":
       await trader.pausar("Telegram");
-      return "Pausado. No se cotiza y se cancelaron las órdenes vivas.";
+      return "⏸ En pausa. No pone órdenes nuevas y se cancelaron las que había. /reanudar para seguir.";
 
     case "/reanudar":
       if (!r.dryRun) {
@@ -124,14 +228,14 @@ export async function ejecutarComando(
       }
       if (!r.corriendo) return "El trader está parado: reinicia el proceso.";
       trader.reanudar();
-      return "Reanudado (dry-run).";
+      return "▶️ Reanudado (dinero ficticio).";
 
     case "/parar":
       await trader.parar("Telegram");
-      return "PARADA DE EMERGENCIA ejecutada. Para volver a operar, reinicia el proceso en local.";
+      return "⏹ PARADA DE EMERGENCIA: órdenes canceladas y bot detenido. Volverá a arrancar en la próxima jornada (o reinícialo en el PC).";
 
     default:
-      return "Comando no reconocido. /ayuda";
+      return "No conozco ese comando. Pulsa «Menú» o escribe /ayuda.";
   }
 }
 
@@ -191,13 +295,32 @@ export class BotTelegram {
     } catch (e) {
       console.error("Telegram deleteWebhook falló:", e);
     }
-    await this.notificar("Bot iniciado. /ayuda para ver los comandos.");
+    await this.configurarMenu();
     void this.bucle();
   }
 
   detener(): void {
     this.activo = false;
     this.abort?.abort();
+  }
+
+  /** Menú de comandos y descripción del bot, en español (idempotente). */
+  async configurarMenu(): Promise<void> {
+    const commands = COMANDOS.map((c) => ({ command: c.comando, description: c.descripcion }));
+    const pasos: [string, object][] = [
+      ["setMyCommands", { commands }],
+      ["setMyCommands", { commands, language_code: "es" }],
+      ["setMyDescription", { description: DESCRIPCION_BOT }],
+      ["setMyShortDescription", { short_description: DESCRIPCION_CORTA }],
+      ["setChatMenuButton", { menu_button: { type: "commands" } }],
+    ];
+    for (const [metodo, cuerpo] of pasos) {
+      try {
+        await this.llamar(metodo, cuerpo);
+      } catch (e) {
+        console.error(`Telegram ${metodo} falló:`, e);
+      }
+    }
   }
 
   private async bucle(): Promise<void> {

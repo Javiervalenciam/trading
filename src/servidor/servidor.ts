@@ -90,7 +90,13 @@ export function crearServidor(config: Config, trader: Trader) {
           `\n  Dashboard:  http://${config.servidor.host}:${config.servidor.puerto}\n` +
             `  Modelo:     ${config.modelo}\n` +
             `  Venue:      ${config.mercado.venue} (${config.mercado.par})\n` +
-            `  Dry-run:    ${config.cadena.dryRun ? "sí (fills simulados)" : "no (ÓRDENES REALES)"}\n`,
+            `  Dry-run:    ${
+              !config.cadena.dryRun
+                ? "no (ÓRDENES REALES)"
+                : config.mercado.venue === "binance-testnet"
+                  ? "TESTNET de Binance (órdenes de prueba, dinero ficticio)"
+                  : "sí (fills simulados)"
+            }\n`,
         );
       });
     },

@@ -303,7 +303,7 @@ test("notificador: agrupa las operaciones en un solo mensaje cada 30 s", async (
   avanzar(21_000);
   await n.tic();
   assert.equal(enviados.length, 1);
-  assert.match(enviados[0]!, /Operaciones \(2\)/);
+  assert.match(enviados[0]!, /Operaciones ejecutadas \(2\)/);
   assert.match(enviados[0]!, /COMPRA/);
   assert.match(enviados[0]!, /VENTA/);
 });

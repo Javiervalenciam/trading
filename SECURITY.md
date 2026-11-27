@@ -56,6 +56,17 @@ El venue `binance-paper` usa **solo datos públicos** de Binance (WebSocket de m
 - El modelo de fills es conservador (cola, latencia, comisión del 0,10 %) pero sigue siendo una simulación: úsalo para descartar estrategias, no como promesa de beneficio.
 - Si algún día operas con dinero real en Binance: clave **sin permiso de retiro**, con **IP restringida**, solo spot, en una subcuenta con fondos mínimos, y nunca en Colab.
 
+## Binance Spot Testnet (claves de prueba)
+
+`VENUE=binance-testnet` envía órdenes `LIMIT_MAKER` (post-only) **reales al testnet** de Binance, con saldos ficticios. Valida la ejecución, no la rentabilidad (su libro no es el mercado real).
+
+- **Solo claves del testnet** (se generan en testnet.binance.vision con tu cuenta de GitHub, tipo HMAC-SHA256). **Nunca** claves de tu cuenta real: si hay `BINANCE_API_KEY`/`BINANCE_API_SECRET` en el entorno, el arranque se bloquea.
+- El host está fijo en el código: una clave de la red real no se enviaría a ningún sitio (el testnet la rechazaría).
+- La clave va solo en la cabecera `X-MBX-APIKEY`; el secreto **no sale del proceso**, solo viaja la firma HMAC. Ambas se redactan de logs y Telegram, y el escáner las detecta en el código.
+- Va en tu `.env` local o en Colab Secrets. Aunque sean de prueba, trátalas como secretos: con ellas se opera en esa cuenta.
+- Sin apalancamiento, margen ni retiradas: solo spot. Los futuros (Futures Demo) no están soportados a propósito: el motor de riesgo no modela margen ni liquidación.
+- Si el testnet devuelve 429/418 el bot se pausa según `Retry-After`; insistir provoca bloqueo de IP.
+
 ## Telegram
 
 - Responde **solo** a usuarios de `TELEGRAM_CHAT_IDS`, en chat privado y con `chat.id == from.id`. Los demás se ignoran y tú recibes un aviso (máx. 1 cada 10 min).

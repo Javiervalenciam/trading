@@ -100,8 +100,29 @@ export function evaluarGuardias(
     }
   }
 
-  // 2b. Venue de paper trading: la comisión simulada debe ser realista.
-  if (config.mercado.venue === "binance-paper") {
+  // 2a. Testnet de Binance: claves obligatorias, y NUNCA claves de la red real.
+  if (config.mercado.venue === "binance-testnet") {
+    const k = config.binance.testnetApiKey;
+    const s = config.binance.testnetApiSecret;
+    if (!k || !s) {
+      errores.push(
+        `VENUE=binance-testnet necesita BINANCE_TESTNET_API_KEY y BINANCE_TESTNET_API_SECRET ` +
+          `(se generan en testnet.binance.vision, con HMAC-SHA256).`,
+      );
+    }
+    if (env.BINANCE_API_KEY || env.BINANCE_API_SECRET) {
+      errores.push(
+        `Hay BINANCE_API_KEY/BINANCE_API_SECRET (¿claves de la red REAL?) en el entorno. ` +
+          `Este bot solo usa claves del testnet: bórralas del entorno por si acaso.`,
+      );
+    }
+    if (config.mercado.bloqueMs < 500) {
+      avisos.push(`BLOQUE_MS=${config.mercado.bloqueMs} es muy rápido para el testnet (límites de peticiones): usa 1000 o más.`);
+    }
+  }
+
+  // 2b. Venues de Binance simulados: la comisión simulada debe ser realista.
+  if (config.mercado.venue === "binance-paper" || config.mercado.venue === "binance-testnet") {
     const fee = config.mercado.comisionMakerBps;
     if (!(fee >= 0 && fee <= 100)) {
       errores.push(`FEE_MAKER_BPS debe estar entre 0 y 100.`);

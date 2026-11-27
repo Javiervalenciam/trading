@@ -16,6 +16,18 @@ import type { NivelLibro } from "../types.js";
 export const HOST_REST = "https://data-api.binance.vision";
 export const HOST_WS = "wss://data-stream.binance.vision";
 
+export interface HostsBinance {
+  rest: string;
+  ws: string;
+}
+/** Datos de mercado reales (públicos). */
+export const HOSTS_MAINNET: HostsBinance = { rest: HOST_REST, ws: HOST_WS };
+/** Spot Testnet de Binance: dinero ficticio, libro de órdenes propio. */
+export const HOSTS_TESTNET: HostsBinance = {
+  rest: "https://testnet.binance.vision",
+  ws: "wss://stream.testnet.binance.vision",
+};
+
 export interface TradeBinance {
   id: number;
   ts: number;
@@ -97,6 +109,7 @@ export class FuenteWS extends FuenteBase implements FuenteMercado {
     private readonly simbolo: string,
     private readonly ctor: WSCtor = (globalThis as { WebSocket?: WSCtor }).WebSocket as WSCtor,
     private readonly ahora: () => number = Date.now,
+    private readonly hosts: HostsBinance = HOSTS_MAINNET,
   ) {
     super();
     if (!ctor) throw new Error("Este Node no tiene WebSocket global (hace falta Node 22+).");
@@ -128,7 +141,7 @@ export class FuenteWS extends FuenteBase implements FuenteMercado {
 
   private conectar(): void {
     const s = this.simbolo.toLowerCase();
-    const url = `${HOST_WS}/stream?streams=${s}@depth10@100ms/${s}@aggTrade`;
+    const url = `${this.hosts.ws}/stream?streams=${s}@depth10@100ms/${s}@aggTrade`;
     const ws = new this.ctor(url);
     this.ws = ws;
     ws.onopen = () => {
@@ -184,6 +197,7 @@ export class FuenteRest extends FuenteBase implements FuenteMercado {
     private readonly intervaloMs = 1_000,
     private readonly http: FetchLike = (u, i) => fetch(u, i),
     private readonly ahora: () => number = Date.now,
+    private readonly hosts: HostsBinance = HOSTS_MAINNET,
   ) {
     super();
   }
@@ -212,7 +226,7 @@ export class FuenteRest extends FuenteBase implements FuenteMercado {
   }
 
   private async get(ruta: string): Promise<unknown> {
-    const r = await this.http(`${HOST_REST}${ruta}`, { headers: { "user-agent": "jev-trader-paper/1.0" } });
+    const r = await this.http(`${this.hosts.rest}${ruta}`, { headers: { "user-agent": "jev-trader-paper/1.0" } });
     if (r.status === 429 || r.status === 418) {
       // Respeta el límite de Binance: si insistes, te banean la IP.
       const seg = Number(r.headers.get("retry-after")) || 60;
@@ -243,8 +257,14 @@ export class FuenteRest extends FuenteBase implements FuenteMercado {
 }
 
 /** Elige WebSocket si existe; si no, REST. */
-export function crearFuente(simbolo: string, preferida: "auto" | "ws" | "rest" = "auto"): FuenteMercado {
+export function crearFuente(
+  simbolo: string,
+  preferida: "auto" | "ws" | "rest" = "auto",
+  hosts: HostsBinance = HOSTS_MAINNET,
+): FuenteMercado {
   const hayWS = typeof (globalThis as { WebSocket?: unknown }).WebSocket === "function";
-  if (preferida === "rest" || (preferida === "auto" && !hayWS)) return new FuenteRest(simbolo);
-  return new FuenteWS(simbolo);
+  if (preferida === "rest" || (preferida === "auto" && !hayWS)) {
+    return new FuenteRest(simbolo, 1_000, undefined, undefined, hosts);
+  }
+  return new FuenteWS(simbolo, undefined, undefined, hosts);
 }

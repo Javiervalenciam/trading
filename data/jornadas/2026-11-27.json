@@ -1,0 +1,22 @@
+{
+ "fecha": "2026-11-27",
+ "par": "HAEDALUSDT",
+ "modo": "dinero ficticio, precios reales",
+ "sesiones": {
+  "1795791203667": {
+   "inicio": 1795791203671,
+   "ultimo": 1795791386188,
+   "bloques": 178,
+   "ordenes": 107,
+   "fills": 4,
+   "compras": 2,
+   "ventas": 2,
+   "volumenUsd": 709.4675,
+   "realizadoUsd": -0.1399999999999943,
+   "comisionesUsd": 0.7094674999999999,
+   "pnlUsd": -0.8767,
+   "posicionFinal": -1750
+  }
+ },
+ "cerrada": false
+}
