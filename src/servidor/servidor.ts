@@ -16,7 +16,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Config } from "../config/index.js";
-import type { Trader } from "../loop/trader.js";
+import type { TraderLike as Trader } from "../loop/trader.js";
 
 const DIR_WEB = resolve(fileURLToPath(new URL("../../web", import.meta.url)));
 

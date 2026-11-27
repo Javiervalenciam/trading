@@ -199,7 +199,7 @@ test("telegram: solo usuarios de la lista, en privado y con chat.id == from.id",
 test("telegram: /reanudar está desactivado en modo real", async () => {
   const { t, llamadas } = trederFalso(false);
   const r = await ejecutarComando("/reanudar", t);
-  assert.ok(r.includes("modo REAL"));
+  assert.ok(r.includes("Con dinero real"));
   assert.ok(!llamadas.includes("reanudar"));
 });
 

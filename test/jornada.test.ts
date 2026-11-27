@@ -88,10 +88,11 @@ test("balance: el texto está en español y trae el acumulado", () => {
   const b = calcularBalance(dia([{ pnlUsd: -3.42, realizadoUsd: -1.1, comisionesUsd: 2.32, fills: 14 }]), "horario");
   const previo = { ...b, fecha: "2026-11-27", pnlUsd: 5 };
   const t = textoBalance(b, [previo, b]);
-  assert.match(t, /BALANCE DEL LUNES 30\/11\/2026/);
-  assert.match(t, /PÉRDIDA DEL DÍA: −3\.42 USD/);
-  assert.match(t, /comisiones pagadas: −2\.32 USD/);
-  assert.match(t, /ACUMULADO \(2 días\): \+1\.58 USD · 1 día\(s\) con ganancia, 1 con pérdida/);
+  assert.match(t, /Balance del día · lunes 30 de noviembre/);
+  assert.match(t, /Hoy perdió 3,42 USD/);
+  assert.match(t, /Comisiones pagadas a Binance: −2,32 USD/);
+  assert.match(t, /Acumulado:<\/b> <b>\+1,58 USD<\/b> en 2 días/);
+  assert.match(t, /1 día\(s\) ganando · 🔴 1 perdiendo/);
 });
 
 test("jornada: cierra días anteriores que quedaron abiertos (PC apagado) y guarda el histórico", async () => {
@@ -103,7 +104,7 @@ test("jornada: cierra días anteriores que quedaron abiertos (PC apagado) y guar
     const pendientes = await r.pendientesDeCierre();
     assert.deepEqual(pendientes.map((d) => d.fecha), ["2026-11-27"]);
     const texto = await r.cerrar(pendientes[0]!, "apagado");
-    assert.match(texto, /El PC se apagó antes del cierre/);
+    assert.match(texto, /El PC se apagó antes de la hora de cierre/);
     assert.deepEqual(await r.pendientesDeCierre(), [], "ya no queda pendiente");
 
     // Hoy: dos arranques el mismo día suman sesiones; cerrar dos veces no duplica el día.
@@ -132,8 +133,8 @@ test("menú: comandos válidos para Telegram (minúsculas, ≤ 32) y en español
     assert.match(c.comando, /^[a-z0-9_]{1,32}$/, c.comando);
     assert.ok(c.descripcion.length >= 3 && c.descripcion.length <= 256);
   }
-  for (const c of COMANDOS) assert.ok(AYUDA.includes(`/${c.comando}`));
-  assert.match(EXPLICACION, /CÓMO FUNCIONA EL BOT/);
+  for (const c of COMANDOS) if (c.comando !== "ayuda") assert.ok(AYUDA.includes(`/${c.comando}`), c.comando);
+  assert.match(EXPLICACION, /Cómo funciona JaviBullBot/);
 });
 
 test("menú: /balance, /historial y /parametros usan sus fuentes", async () => {
@@ -161,7 +162,7 @@ test("/ultima explica la decisión en lenguaje llano", () => {
     },
   } as unknown as Trader;
   const t = explicarUltima(trader);
-  assert.match(t, /Decidió: esperar, sin poner órdenes\./);
-  assert.match(t, /Vetos de riesgo: SPREAD ESTRECHO/);
-  assert.match(t, /probabilidad de subida 55 %/);
+  assert.match(t, /Decidió: <b>esperando una buena oportunidad<\/b>/);
+  assert.match(t, /La diferencia entre comprar y vender es demasiado pequeña/);
+  assert.match(t, /Probabilidad de que suba: <b>55 %<\/b>/);
 });

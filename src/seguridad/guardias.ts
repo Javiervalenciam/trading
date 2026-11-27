@@ -13,6 +13,7 @@
  */
 
 import type { Config } from "../config/index.js";
+import { motivoUrlInvalida } from "../cerebro/proveedores.js";
 
 /** Únicos hosts a los que se permite enviar la clave de la API de Jev. */
 export const HOSTS_API_PERMITIDOS: readonly string[] = ["api.typesafe.ai"];
@@ -121,8 +122,26 @@ export function evaluarGuardias(
     }
   }
 
+  // 2d. Cartera espejo: SIEMPRE dinero ficticio, aunque haya una clave privada.
+  if (config.mercado.venue === "binance-cartera") {
+    if (!config.cartera.saldos) errores.push(`VENUE=binance-cartera necesita CARTERA (p. ej. CARTERA=XRP:2.99,USDT:10).`);
+    if (!config.cadena.dryRun) errores.push(`VENUE=binance-cartera es solo con dinero ficticio: vacía PRIVATE_KEY.`);
+  }
+
+  // 2c. Comité de IA: proveedor en lista blanca, cuota razonable.
+  const ia = config.cerebro;
+  for (const c of ia.compatibles) {
+    const nombre = c.prefijo;
+    const motivo = motivoUrlInvalida(c.url);
+    if (motivo) errores.push(`${nombre}_URL: ${motivo}. La clave de IA podría acabar en un servidor ajeno.`);
+    if (!c.modelo) errores.push(`${nombre}_URL está definida pero falta ${nombre}_MODELO.`);
+  }
+  if ((ia.geminiApiKey || ia.openrouterApiKey || ia.compatibles.length > 0) && !(ia.intervaloMin >= 2 && ia.intervaloMin <= 120)) {
+    errores.push(`CEREBRO_INTERVALO_MIN debe estar entre 2 y 120 minutos (cuidar la cuota gratuita).`);
+  }
+
   // 2b. Venues de Binance simulados: la comisión simulada debe ser realista.
-  if (config.mercado.venue === "binance-paper" || config.mercado.venue === "binance-testnet") {
+  if (["binance-paper", "binance-testnet", "binance-cartera"].includes(config.mercado.venue)) {
     const fee = config.mercado.comisionMakerBps;
     if (!(fee >= 0 && fee <= 100)) {
       errores.push(`FEE_MAKER_BPS debe estar entre 0 y 100.`);

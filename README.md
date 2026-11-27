@@ -111,6 +111,17 @@ la rentabilidad se mide con `binance-paper`. Necesita claves **del testnet**
 (`BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET`): ver `.env.example`
 y [SECURITY.md](SECURITY.md).
 
+## Cerebro de IA (comité de analistas)
+
+Con `GEMINI_API_KEY` (Google AI Studio, capa gratuita) y/o una API compatible
+con OpenAI (`IA_COMPATIBLE_URL`: OpenRouter, Groq o un servidor local como
+Hermes u Ollama), tres analistas de IA (tendencia, riesgo y flujo de órdenes)
+revisan el mercado cada `CEREBRO_INTERVALO_MIN` minutos. Un juez determinista
+consolida sus opiniones. **La IA solo puede reducir riesgo** (operar con la
+mitad de tamaño o pausar) y si falla, el bot vuelve a sus reglas. Memoria y
+reglas para agentes: [docs/cerebro/MANUAL_TRADER.md](docs/cerebro/MANUAL_TRADER.md)
+y [docs/cerebro/AGENTES.md](docs/cerebro/AGENTES.md).
+
 ## Control por Telegram y Google Colab
 
 Con `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_IDS` definidos, el bot responde a

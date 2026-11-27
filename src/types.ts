@@ -237,6 +237,8 @@ export interface Totales {
 
 /** Evento completo que se emite por bloque (al dashboard vía SSE). */
 export interface EventoBloque {
+  /** Mercado del evento (p. ej. XRPUSDT). */
+  par?: string;
   bloque: number;
   ts: number;
   estado: EstadoMercado;

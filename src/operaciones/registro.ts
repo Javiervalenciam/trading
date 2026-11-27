@@ -12,6 +12,8 @@ import { join } from "node:path";
 import type { EventoBloque } from "../types.js";
 
 export interface Operacion {
+  /** Mercado (p. ej. XRPUSDT). */
+  par?: string;
   ts: number;
   bloque: number;
   lado: "compra" | "venta";
@@ -42,6 +44,7 @@ export class RegistroOperaciones {
     if (fills.length === 0) return [];
     const signo = e.posicion.lado === "largo" ? 1 : e.posicion.lado === "corto" ? -1 : 0;
     const ops: Operacion[] = fills.map((f) => ({
+      ...(e.par ? { par: e.par } : {}),
       ts: e.ts,
       bloque: e.bloque,
       lado: f.lado,

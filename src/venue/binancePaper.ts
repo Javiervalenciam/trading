@@ -118,6 +118,19 @@ export class VenueBinancePaper implements Venue {
     this.fuente.detener();
   }
 
+  /** Mínimos del exchange para este par (disponibles tras `iniciar`). */
+  get minimos(): { notional: number; cantidad: number; paso: number } {
+    return { notional: this.filtros.notionalMin, cantidad: this.filtros.cantidadMin, paso: this.filtros.paso };
+  }
+
+  /** Último precio medio conocido (0 si aún no hay libro). */
+  get ultimoMid(): number {
+    const l = this.fuente.libro();
+    const b = l?.bids[0]?.precio ?? 0;
+    const a = l?.asks[0]?.precio ?? 0;
+    return b > 0 && a > 0 ? (a + b) / 2 : 0;
+  }
+
   async cancelarTodo(): Promise<void> {
     this.vivas = [];
   }

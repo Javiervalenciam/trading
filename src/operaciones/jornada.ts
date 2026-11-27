@@ -17,6 +17,21 @@
 import { mkdir, readFile, readdir, writeFile, appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { EventoBloque, Totales } from "../types.js";
+import {
+  LINEA,
+  cantidad,
+  cursiva,
+  entero,
+  esc,
+  fechaLarga,
+  monedaBase,
+  negrita,
+  num,
+  pct,
+  semaforo,
+  usd,
+  usdPlano,
+} from "../telegram/formato.js";
 
 // ---------------------------------------------------------------- horario
 
@@ -173,36 +188,49 @@ export function calcularBalance(dia: DiaJornada, cierre: Balance["cierre"]): Bal
   };
 }
 
-const NOMBRES_DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const usd = (n: number) => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)} USD`;
-const miles = (n: number) => Math.round(n).toLocaleString("es-ES");
-
-export function textoBalance(b: Balance, historico: Balance[]): string {
+/**
+ * Mensaje del balance del día (HTML de Telegram), pensado para no expertos.
+ * `parcial` = la jornada sigue abierta (comando /balance).
+ */
+export function textoBalance(b: Balance, historico: Balance[], parcial = false): string {
   const [a, m, d] = b.fecha.split("-").map(Number);
-  const dia = NOMBRES_DIA[new Date(a!, m! - 1, d!).getDay()];
+  const fecha = new Date(a!, m! - 1, d!);
   const acumulado = historico.reduce((s, x) => s + x.pnlUsd, 0);
-  const ganadores = historico.filter((x) => x.pnlUsd > 0).length;
-  const perdedores = historico.filter((x) => x.pnlUsd < 0).length;
-  const nota =
-    b.cierre === "apagado"
-      ? "\n(El PC se apagó antes del cierre: balance con el último dato guardado.)"
-      : b.cierre === "manual"
-        ? "\n(Jornada cerrada manualmente.)"
-        : "";
-  return (
-    `📊 BALANCE DEL ${dia?.toUpperCase()} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${a}\n` +
-    `${b.par} · ${b.modo} · ${b.horas.toFixed(1)} h operadas (${b.sesiones} sesión${b.sesiones === 1 ? "" : "es"})\n\n` +
-    `${b.pnlUsd >= 0 ? "🟢 GANANCIA" : "🔴 PÉRDIDA"} DEL DÍA: ${usd(b.pnlUsd)} (${b.pnlPct >= 0 ? "+" : ""}${b.pnlPct.toFixed(2)} % sobre ${CAPITAL_NOMINAL_USD} USD)\n` +
-    `  · por operaciones cerradas: ${usd(b.realizadoUsd)}\n` +
-    `  · comisiones pagadas: −${b.comisionesUsd.toFixed(2)} USD\n` +
-    `  · posición abierta valorada a mercado: ${usd(b.noRealizadoUsd)}\n\n` +
-    `Operaciones ejecutadas: ${b.fills} (${b.compras} compras / ${b.ventas} ventas)\n` +
-    `Volumen negociado: ${miles(b.volumenUsd)} USD · órdenes enviadas: ${miles(b.ordenes)}\n` +
-    `Posición al cierre: ${b.posicionFinal}\n\n` +
-    `ACUMULADO (${historico.length} día${historico.length === 1 ? "" : "s"}): ${usd(acumulado)} · ` +
-    `${ganadores} día(s) con ganancia, ${perdedores} con pérdida` +
-    nota
-  );
+  const ganadores = historico.filter((x) => x.pnlUsd > 0.005).length;
+  const perdedores = historico.filter((x) => x.pnlUsd < -0.005).length;
+  const base = monedaBase(b.par);
+  const resultado =
+    Math.abs(b.pnlUsd) < 0.005
+      ? `⚪ ${negrita("Hoy quedó en tablas: 0,00 USD")}`
+      : b.pnlUsd > 0
+        ? `🟢 ${negrita(`${parcial ? "Va ganando" : "Hoy ganó"} ${usdPlano(b.pnlUsd)}`)}`
+        : `🔴 ${negrita(`${parcial ? "Va perdiendo" : "Hoy perdió"} ${usdPlano(-b.pnlUsd)}`)}`;
+  const lineas = [
+    negrita(`📊 ${parcial ? "Balance de hoy (en curso)" : "Balance del día"} · ${fechaLarga(fecha)}`),
+    LINEA,
+    `${resultado}  ${cursiva(`(${pct(b.pnlPct)} sobre ${entero(CAPITAL_NOMINAL_USD)} USD)`)}`,
+    "",
+    negrita("¿De dónde sale?"),
+    `💵 Compras y ventas cerradas: ${usd(b.realizadoUsd)}`,
+    `🧾 Comisiones pagadas a Binance: ${usd(-b.comisionesUsd)}`,
+    `📦 Monedas aún guardadas (a precio de ahora): ${usd(b.noRealizadoUsd)}`,
+    "",
+    negrita("¿Cuánto trabajó?"),
+    `🛒 ${entero(b.fills)} operaciones · ${entero(b.compras)} compras y ${entero(b.ventas)} ventas`,
+    `💱 Movió ${usdPlano(b.volumenUsd)} · envió ${entero(b.ordenes)} órdenes`,
+    `⏱ ${num(b.horas, 1)} h trabajando${b.sesiones > 1 ? ` (en ${b.sesiones} tramos)` : ""}`,
+    ...(b.par.includes(",") ? [] : [`📦 Al cierre guarda: ${cantidad(b.posicionFinal)} ${esc(base)}`]),
+  ];
+  if (!parcial) {
+    lineas.push(
+      LINEA,
+      `${semaforo(acumulado)} ${negrita("Acumulado:")} ${negrita(usd(acumulado))} en ${historico.length} día${historico.length === 1 ? "" : "s"}`,
+      `🟢 ${ganadores} día(s) ganando · 🔴 ${perdedores} perdiendo`,
+    );
+  }
+  if (b.cierre === "apagado") lineas.push("", cursiva("El PC se apagó antes de la hora de cierre: balance con el último dato guardado."));
+  lineas.push("", cursiva(`${base} · ${b.modo}`));
+  return lineas.join("\n");
 }
 
 // ------------------------------------------------------------- registro

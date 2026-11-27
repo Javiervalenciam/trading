@@ -83,7 +83,8 @@ export class MotorPolitica {
     ) {
       // Kelly fraccionario: f = (2p - 1), topado a kellyMax.
       const kelly = Math.min(Math.max(2 * probDir - 1, 0), kellyMax);
-      const tamano = Math.round(tamanoOrden * (1 + kelly));
+      // Redondeo a 6 decimales (no a enteros): con monedas caras (BNB, BTC) el tamaño es < 1.
+      const tamano = Math.round(tamanoOrden * (1 + kelly) * 1e6) / 1e6;
       return {
         accion:
           juicios.sesgoDireccional === "alza" ? "cotizar_compra" : "cotizar_venta",

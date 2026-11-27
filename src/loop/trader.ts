@@ -26,7 +26,8 @@ import { MotorAvellanedaStoikov } from "../precios/avellanedaStoikov.js";
 import { MotorPolitica } from "../politica/motorPolitica.js";
 import { MotorRiesgo } from "../riesgo/motorRiesgo.js";
 import { EscaleraRespaldo } from "../respaldo/escaleraRespaldo.js";
-import type { Venue } from "../venue/index.js";
+import type { Venue, PeticionOrden } from "../venue/index.js";
+import type { Billetera } from "../cartera/billetera.js";
 import type {
   Decision,
   EventoBloque,
@@ -42,7 +43,33 @@ import type {
 /** Callback que recibe cada evento de bloque (para el servidor/SSE). */
 export type OyenteBloque = (evento: EventoBloque) => void;
 
-export class Trader {
+/**
+ * Lo que el resto del sistema (Telegram, panel, IA, jornada) necesita de un
+ * trader. Lo cumplen el Trader de un solo mercado y la MesaCartera (varios).
+ */
+export interface TraderLike {
+  readonly resumen: Trader["resumen"];
+  readonly instantanea: EventoBloque | null;
+  readonly directrizIA: { multiplicador: number; pausado: boolean };
+  suscribir(oyente: OyenteBloque): () => void;
+  historialReciente(n?: number): EventoBloque[];
+  calibracion(): ReturnType<Trader["calibracion"]>;
+  fijarDirectrizIA(d: { multiplicador: number; pausar: boolean }): void;
+  pausar(motivo?: string): Promise<void>;
+  reanudar(): void;
+  parar(motivo?: string): Promise<void>;
+  arrancar(): Promise<void>;
+  detener(): void;
+}
+
+export interface OpcionesTrader {
+  /** Billetera spot compartida (cartera espejo): limita ventas y compras al saldo. */
+  billetera?: Billetera;
+  /** Capital nominal sobre el que se calcula el % (por defecto 1000 USD). */
+  capitalUsd?: number;
+}
+
+export class Trader implements TraderLike {
   private readonly motorEstado: MotorEstado;
   private readonly motorAS: MotorAvellanedaStoikov;
   private readonly motorPolitica: MotorPolitica;
@@ -54,11 +81,18 @@ export class Trader {
 
   private inventario = 0;
   private precioEntrada = 0;
-  private equityUsd = 1000; // equity nocional inicial
+  private equityUsd: number; // equity nocional inicial
+  private readonly capitalUsd: number;
+  private readonly billetera: Billetera | null;
+  /** Veto de saldo del último intento de orden (cartera espejo). */
+  private vetoSaldo: string | null = null;
   private pnlDiarioUsd = 0;
   private corriendo = false;
   private pausado = false;
   private motivoParada = "";
+  /** Directriz del comité de IA: solo puede REDUCIR riesgo. */
+  private multiplicadorIA = 1;
+  private pausadoPorIA = false;
   private oyentes: Set<OyenteBloque> = new Set();
 
   private totales: Totales = {
@@ -84,7 +118,11 @@ export class Trader {
     private readonly config: Config,
     private readonly venue: Venue,
     private readonly modelo: ModeloDecision,
+    opciones: OpcionesTrader = {},
   ) {
+    this.capitalUsd = opciones.capitalUsd && opciones.capitalUsd > 0 ? opciones.capitalUsd : 1000;
+    this.equityUsd = this.capitalUsd;
+    this.billetera = opciones.billetera ?? null;
     this.motorEstado = new MotorEstado({
       ventana: 50,
       inventarioMax: config.estrategia.inventarioMax,
@@ -161,11 +199,28 @@ export class Trader {
     };
   }
 
+  /**
+   * Aplica la directriz del comité de IA. Acotada por diseño: el multiplicador
+   * se recorta a [0, 1] (nunca más tamaño) y la IA solo puede pausar/reanudar
+   * SU propia pausa, nunca levantar una pausa manual.
+   */
+  fijarDirectrizIA(d: { multiplicador: number; pausar: boolean }): void {
+    const m = Number(d.multiplicador);
+    this.multiplicadorIA = Number.isFinite(m) ? Math.min(1, Math.max(0, m)) : 1;
+    if (d.pausar && !this.pausadoPorIA) void this.venue.cancelarTodo?.();
+    this.pausadoPorIA = d.pausar === true;
+  }
+
+  get directrizIA() {
+    return { multiplicador: this.multiplicadorIA, pausado: this.pausadoPorIA };
+  }
+
   /** Deja de cotizar (y cancela órdenes vivas si el venue lo soporta). */
   async pausar(motivo = "manual"): Promise<void> {
     this.pausado = true;
     this.motivoParada = motivo;
     await this.venue.cancelarTodo?.();
+    this.billetera?.liberar(this.venue.par);
   }
 
   reanudar(): void {
@@ -209,6 +264,7 @@ export class Trader {
   /** Procesa un bloque completo (las nueve etapas). */
   private async procesarBloque(): Promise<void> {
     if (this.pausado) return; // pausa manual: no se lee, no se cotiza.
+    if (this.pausadoPorIA) return; // el comité de IA pidió pausar hasta su próxima revisión.
 
     // Etapa 1: feed.
     let libro;
@@ -286,6 +342,15 @@ export class Trader {
       };
     }
 
+    // Etapa 5b: prudencia pedida por el comité de IA (solo reduce el tamaño).
+    if (this.multiplicadorIA < 1 && decision.accion !== "mantener" && decision.accion !== "aplanar") {
+      decision = {
+        ...decision,
+        tamano: decision.tamano * this.multiplicadorIA,
+        motivo: `${decision.motivo} (IA: prudencia, tamaño ×${this.multiplicadorIA})`,
+      };
+    }
+
     // Etapa 6: precios Avellaneda-Stoikov.
     const precios: PreciosCotizacion = this.motorAS.calcular(
       estado,
@@ -305,7 +370,9 @@ export class Trader {
     );
 
     // Etapa 8: colocar (o simular) la orden.
+    this.vetoSaldo = null;
     const orden = await this.ejecutar(decisionFinal, precios);
+    if (this.vetoSaldo) vetos.push(this.vetoSaldo);
 
     // Etapa 9: encolar el triple de calibración (pendiente de resultado) y
     // resolver los triples cuyo horizonte ya se cumplió con el mid actual.
@@ -331,6 +398,7 @@ export class Trader {
     this.actualizarPnl(estado.mid);
 
     const evento: EventoBloque = {
+      par: this.venue.par,
       bloque: estado.bloque,
       ts: estado.ts,
       estado,
@@ -372,7 +440,7 @@ export class Trader {
     if (decision.accion === "aplanar") {
       if (this.inventario === 0) return null;
       const lado = this.inventario > 0 ? "venta" : "compra";
-      return this.venue.colocar({
+      return this.colocar({
         lado,
         precio: lado === "venta" ? precios.precioVenta : precios.precioCompra,
         tamano: Math.abs(this.inventario),
@@ -382,7 +450,7 @@ export class Trader {
 
     // Determina lado(s) según la acción.
     if (decision.accion === "cotizar_compra") {
-      return this.venue.colocar({
+      return this.colocar({
         lado: "compra",
         precio: precios.precioCompra,
         tamano: decision.tamano,
@@ -390,7 +458,7 @@ export class Trader {
       });
     }
     if (decision.accion === "cotizar_venta") {
-      return this.venue.colocar({
+      return this.colocar({
         lado: "venta",
         precio: precios.precioVenta,
         tamano: decision.tamano,
@@ -402,12 +470,34 @@ export class Trader {
     // como orden principal (el simulador maneja una orden por batch).
     const lado: "compra" | "venta" = this.inventario > 0 ? "venta" : "compra";
     const precio = lado === "venta" ? precios.precioVenta : precios.precioCompra;
-    return this.venue.colocar({
+    return this.colocar({
       lado,
       precio,
       tamano: decision.tamano,
       cancelar: vivas,
     });
+  }
+
+  /**
+   * Coloca una orden pasando antes por la billetera (si la hay): no se vende
+   * más de lo que se tiene ni se compra sin USDT, como en spot real.
+   */
+  private async colocar(p: PeticionOrden): Promise<Orden | null> {
+    if (!this.billetera) return this.venue.colocar(p);
+    const permitido = this.billetera.ajustar(this.venue.par, p.lado, p.precio, p.tamano);
+    if (permitido < p.tamano) {
+      this.vetoSaldo =
+        p.lado === "venta"
+          ? `SALDO INSUFICIENTE: no hay suficientes monedas para vender`
+          : `SALDO INSUFICIENTE: no hay USDT suficiente para comprar`;
+    }
+    if (!(permitido > 0)) {
+      if (p.cancelar.length > 0) await this.venue.cancelarTodo?.();
+      return null;
+    }
+    const orden = await this.venue.colocar({ ...p, tamano: permitido });
+    if (orden.estado === "revertida") this.billetera.liberar(this.venue.par);
+    return orden;
   }
 
   /** Contabiliza fills detectados: actualiza inventario, entrada y PnL. */
@@ -418,6 +508,7 @@ export class Trader {
     for (const f of fills) {
       ultimo = f;
       this.totales.fills++;
+      this.billetera?.aplicarFill(this.venue.par, f);
 
       // Comisión del exchange: resta del PnL, de la equity y del PnL diario.
       const comision = f.comisionUsd ?? 0;
@@ -479,7 +570,7 @@ export class Trader {
         this.totales.comisionesUsd,
       4,
     );
-    this.totales.pnlPct = redondear((this.totales.pnlUsd / 1000) * 100, 4);
+    this.totales.pnlPct = redondear((this.totales.pnlUsd / this.capitalUsd) * 100, 4);
   }
 }
 

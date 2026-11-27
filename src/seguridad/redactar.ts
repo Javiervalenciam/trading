@@ -28,6 +28,13 @@ export const VARIABLES_SECRETAS = [
   "GEMINI_API_KEY",
   "ALPACA_KEY",
   "ALPACA_SECRET",
+  "IA_COMPATIBLE_KEY",
+  "IA_COMPATIBLE2_KEY",
+  "IA_COMPATIBLE3_KEY",
+  "IA_COMPATIBLE4_KEY",
+  "OPENAI_API_KEY",
+  "OPENROUTER_API_KEY",
+  "GROQ_API_KEY",
   "BINANCE_TESTNET_API_KEY",
   "BINANCE_TESTNET_API_SECRET",
   // Por si alguien pone por error claves de la red real: que tampoco se impriman.

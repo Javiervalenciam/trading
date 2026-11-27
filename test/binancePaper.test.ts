@@ -303,22 +303,23 @@ test("notificador: agrupa las operaciones en un solo mensaje cada 30 s", async (
   avanzar(21_000);
   await n.tic();
   assert.equal(enviados.length, 1);
-  assert.match(enviados[0]!, /Operaciones ejecutadas \(2\)/);
-  assert.match(enviados[0]!, /COMPRA/);
-  assert.match(enviados[0]!, /VENTA/);
+  assert.match(enviados[0]!, /2 nuevas operaciones/);
+  assert.match(enviados[0]!, /Compró/);
+  assert.match(enviados[0]!, /Vendió/);
 });
 
 test("notificador: resumen periódico y aviso inmediato si el respaldo se degrada", async () => {
   const { n, enviados, avanzar } = notificadorDePrueba(60_000);
   avanzar(61_000);
   await n.tic();
-  assert.match(enviados[0]!, /Resumen · BTCUSDT · DINERO FICTICIO/);
-  assert.match(enviados[0]!, /PnL neto: -1\.50/);
-  assert.match(enviados[0]!, /Comisiones: 0\.30/);
+  assert.match(enviados[0]!, /Resumen · BTC ·/);
+  assert.match(enviados[0]!, /Dinero ficticio/);
+  assert.match(enviados[0]!, /Resultado: <b>−1,50 USD<\/b>/);
+  assert.match(enviados[0]!, /Comisiones: 0,30 USD/);
 
   n.encolar(eventoConFills(1, [], "PAUSA"), []);
   await Promise.resolve();
-  assert.ok(enviados.some((m) => m.includes("PAUSA")));
+  assert.ok(enviados.some((m) => m.includes("Atención") && m.includes("No llegan datos")));
 });
 
 // ---------------------------------------------------------------- guardia

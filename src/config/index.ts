@@ -90,6 +90,48 @@ export interface Config {
     ignorarHorario: boolean;
   };
 
+  /** Comité de IA. Se activa si hay al menos un proveedor configurado. */
+  cerebro: {
+    geminiApiKey: string;
+    geminiModelo: string;
+    /** Modelo ligero al que pasar si el principal está saturado. */
+    geminiModeloRespaldo: string;
+    /**
+     * APIs compatibles con OpenAI (OpenRouter, OpenCode Zen, Groq, OpenAI o un
+     * servidor local). Hasta cuatro: IA_COMPATIBLE_*, IA_COMPATIBLE2_*, 3 y 4.
+     */
+    compatibles: { prefijo: string; url: string; apiKey: string; modelo: string }[];
+    /** Atajo: OPENROUTER_API_KEY crea un proveedor de OpenRouter con un modelo barato. */
+    openrouterApiKey: string;
+    openrouterModelo: string;
+    intervaloMin: number;
+    /** 1 = modo ahorro (una sola consulta corta por revisión). 3-5 = comité completo. */
+    analistas: number;
+    /** Tope de llamadas a la IA por día (0 = sin tope). */
+    maxLlamadasDia: number;
+    /** Tope de tokens de respuesta por llamada. */
+    maxTokens: number;
+    /** Cerebros encendidos al primer arranque: "1", "1,3", "todos", "ninguno". Luego manda /cerebros. */
+    activos: string;
+  };
+
+  /**
+   * Cartera espejo (VENUE=binance-cartera): replica tus saldos reales con dinero
+   * FICTICIO y opera cada moneda contra USDT con precios reales de Binance.
+   */
+  cartera: {
+    /** "XRP:2.99,BNB:0.0046,USDT:0.03,..." */
+    saldos: string;
+    /** Multiplica los saldos (1 = tu cartera tal cual). */
+    escala: number;
+    /** Monedas con menos valor que esto (USD) no se operan. */
+    minUsd: number;
+    /** Tamaño objetivo de cada orden en USD (se sube al mínimo de Binance si hace falta). */
+    ordenUsd: number;
+    /** Saldo FICTICIO mínimo por moneda (y USDT), en USD al precio de arranque. 0 = sin relleno. */
+    rellenoUsd: number;
+  };
+
   /** Claves del Spot TESTNET de Binance (dinero ficticio). Nunca claves de la red real. */
   binance: {
     testnetApiKey: string;
@@ -165,6 +207,28 @@ export function cargarConfig(): Config {
       horario: texto("HORARIO", "L-V 08:00-17:00; S 08:00-11:00"),
       ignorarHorario: texto("IGNORAR_HORARIO") === "1",
     },
+    cerebro: {
+      geminiApiKey: texto("GEMINI_API_KEY"),
+      geminiModelo: texto("GEMINI_MODELO", "gemini-flash-latest"),
+      geminiModeloRespaldo: texto("GEMINI_MODELO_RESPALDO", "gemini-flash-lite-latest"),
+      compatibles: ["IA_COMPATIBLE", "IA_COMPATIBLE2", "IA_COMPATIBLE3", "IA_COMPATIBLE4"]
+        .map((p) => ({ prefijo: p, url: texto(`${p}_URL`), apiKey: texto(`${p}_KEY`), modelo: texto(`${p}_MODELO`) }))
+        .filter((c) => c.url !== ""),
+      openrouterApiKey: texto("OPENROUTER_API_KEY"),
+      openrouterModelo: texto("OPENROUTER_MODELO", "mistralai/mistral-small-3.2-24b-instruct"),
+      intervaloMin: Math.max(5, numero("CEREBRO_INTERVALO_MIN", 30)),
+      analistas: Math.min(5, Math.max(1, Math.round(numero("CEREBRO_ANALISTAS", 1)))),
+      maxLlamadasDia: Math.max(0, numero("CEREBRO_MAX_LLAMADAS_DIA", 24)),
+      maxTokens: Math.min(1500, Math.max(60, numero("CEREBRO_MAX_TOKENS", 120))),
+      activos: texto("CEREBROS_ACTIVOS"),
+    },
+    cartera: {
+      saldos: texto("CARTERA"),
+      escala: Math.max(0, numero("CARTERA_ESCALA", 1)),
+      minUsd: Math.max(0, numero("CARTERA_MIN_USD", 1)),
+      ordenUsd: Math.max(1, numero("CARTERA_ORDEN_USD", 11)),
+      rellenoUsd: Math.max(0, numero("CARTERA_RELLENO_USD", 0)),
+    },
     binance: {
       testnetApiKey: texto("BINANCE_TESTNET_API_KEY"),
       testnetApiSecret: texto("BINANCE_TESTNET_API_SECRET"),
@@ -185,9 +249,14 @@ export function cargarConfig(): Config {
 /**
  * Carga mínima de `.env` sin dependencias externas.
  * Node 20+ soporta `--env-file`, pero cargamos aquí para `tsx`/`start`.
+ *
+ * Las variables que ya existen en el entorno del proceso mandan. Dentro del
+ * archivo, si una clave se repite, vale la ÚLTIMA (así se puede añadir un
+ * bloque al final del .env para cambiar algo sin editar lo de arriba).
  */
 export async function cargarDotEnv(ruta = ".env"): Promise<void> {
   const { readFile } = await import("node:fs/promises");
+  const delArchivo = new Set<string>();
   try {
     const contenido = await readFile(ruta, "utf8");
     for (const linea of contenido.split(/\r?\n/)) {
@@ -204,7 +273,10 @@ export async function cargarDotEnv(ruta = ".env"): Promise<void> {
       ) {
         valor = valor.slice(1, -1);
       }
-      if (process.env[clave] === undefined) process.env[clave] = valor;
+      if (process.env[clave] === undefined || delArchivo.has(clave)) {
+        process.env[clave] = valor;
+        delArchivo.add(clave);
+      }
     }
   } catch {
     // Sin `.env`: se usan valores por defecto. No es un error.
