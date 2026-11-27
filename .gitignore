@@ -42,3 +42,7 @@ logs/
 # Sistema operativo
 .DS_Store
 Thumbs.db
+
+# Datos que el bot genera mientras corre (jornadas, balances, operaciones)
+data/jornadas/
+data/*.json
