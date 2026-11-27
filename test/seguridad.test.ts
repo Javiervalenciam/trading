@@ -270,3 +270,58 @@ test("telegram: el bot no se puede crear sin lista de usuarios", () => {
   const { t } = trederFalso();
   assert.throws(() => new BotTelegram({ token: TOKEN, chatIds: [], trader: t }));
 });
+
+// ---------------------------------------------------------------- botones
+
+const boton = (de: number, data: string, extra: Record<string, unknown> = {}) => ({
+  id: "cb1",
+  from: { id: de },
+  data,
+  message: { message_id: 7, chat: { id: de, type: "private" } },
+  ...extra,
+});
+
+test("botones: el menú trae botones y cada botón es un comando válido", async () => {
+  const { TECLADO_MENU, COMANDO_BOTON } = await import("../src/telegram/teclados.js");
+  const todos = TECLADO_MENU.flat();
+  assert.ok(todos.length >= 10);
+  for (const b of todos) assert.match(b.comando, COMANDO_BOTON);
+  assert.ok(!todos.some((b) => b.comando === "/parar"), "parar desde el menú pide confirmación");
+});
+
+test("botones: un desconocido no ejecuta nada al tocar un botón", async () => {
+  const { bot, llamadas, enviados } = botDePrueba();
+  await bot.manejarBoton(boton(666, "/parar"));
+  assert.deepEqual(llamadas, []);
+  assert.ok(enviados.some((e) => e.metodo === "answerCallbackQuery"));
+});
+
+test("botones: un dato manipulado (no es un comando) se rechaza", async () => {
+  const { bot, llamadas, enviados } = botDePrueba();
+  await bot.manejarBoton(boton(111, "/parar; rm -rf"));
+  await bot.manejarBoton(boton(111, "comprar 100"));
+  assert.deepEqual(llamadas, []);
+  assert.ok(!enviados.some((e) => e.metodo === "sendMessage" || e.metodo === "editMessageText"));
+});
+
+test("botones: el dueño pulsa Pausa y se ejecuta, con su teclado", async () => {
+  const { bot, llamadas, enviados } = botDePrueba();
+  await bot.manejarBoton(boton(111, "/pausa"));
+  assert.deepEqual(llamadas, ["pausar:Telegram"]);
+  const env = enviados.find((e) => e.metodo === "sendMessage");
+  assert.ok(env?.cuerpo.reply_markup, "la respuesta lleva botones");
+});
+
+test("botones: Parar desde el menú solo pide confirmación", async () => {
+  const { bot, llamadas, enviados } = botDePrueba();
+  await bot.manejarBoton(boton(111, "/confirmar_parar"));
+  assert.deepEqual(llamadas, []);
+  assert.ok(enviados.some((e) => e.metodo === "editMessageText"));
+});
+
+test("guía: índice y secciones", async () => {
+  const { t } = trederFalso(true);
+  assert.match(await ejecutarComando("/guia", t), /Guía/);
+  assert.match(await ejecutarComando("/guia_ia", t), /encender dos en concreto/);
+  assert.match(await ejecutarComando("/guia_nada", t), /Guía/);
+});

@@ -4,8 +4,11 @@
  * Reglas (ver SECURITY.md):
  *   - Solo responde a usuarios de la lista blanca (`TELEGRAM_CHAT_IDS`), en chat
  *     privado, y solo si `chat.id === from.id`. A los demás los ignora.
- *   - Por Telegram se puede consultar (/estado, /pnl), pausar (/pausa) y parar
- *     (/parar). NO se puede operar, ni cambiar límites, ni tocar la
+ *   - Por Telegram se puede consultar (/estado, /pnl), pausar (/pausa), parar
+ *     (/parar) y elegir qué IA usar (/cerebros).
+ *   - Los BOTONES equivalen a escribir un comando: su dato es el texto del
+ *     comando, se valida con una lista blanca de formato y pasa por las mismas
+ *     comprobaciones de usuario y frecuencia. NO se puede operar, ni cambiar límites, ni tocar la
  *     configuración. Un atacante con tu cuenta de Telegram solo puede apagar el bot.
  *   - En modo REAL (con PRIVATE_KEY) tampoco se puede /reanudar: hay que hacerlo
  *     en local. En dry-run sí.
@@ -37,9 +40,16 @@ interface MensajeTg {
   from?: UsuarioTg;
   chat: { id: number; type: string };
 }
+interface CallbackTg {
+  id: string;
+  from: UsuarioTg;
+  data?: string;
+  message?: { message_id: number; chat: { id: number; type: string } };
+}
 interface ActualizacionTg {
   update_id: number;
   message?: MensajeTg;
+  callback_query?: CallbackTg;
 }
 
 /** ¿Este mensaje viene de un usuario autorizado, en chat privado? */
@@ -53,6 +63,7 @@ export function mensajeAutorizado(m: MensajeTg, permitidos: readonly number[]): 
 export * from "./mensajes.js";
 import { COMANDOS, DESCRIPCION_BOT, DESCRIPCION_CORTA, ejecutarComando, type ExtrasComando } from "./mensajes.js";
 import { esc } from "./formato.js";
+import { COMANDO_BOTON, editaEnSitio, replyMarkup, tecladoPara, type Teclado } from "./teclados.js";
 
 export interface OpcionesBot {
   token: string;
@@ -95,27 +106,47 @@ export class BotTelegram {
    * Envía un mensaje con formato HTML. Si Telegram no puede interpretarlo (p. ej.
    * un corte por longitud dejó una etiqueta a medias), lo reenvía como texto plano.
    */
-  private async enviar(chatId: number, html: string): Promise<void> {
+  private async enviar(chatId: number, html: string, teclado?: Teclado | null): Promise<void> {
     const texto = html.length > 4000 ? html.slice(0, 3990) + "…" : html;
+    const markup = teclado ? { reply_markup: replyMarkup(teclado) } : {};
     try {
       await this.llamar("sendMessage", {
         chat_id: chatId,
         text: texto,
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
+        ...markup,
       });
     } catch (e) {
       if (!/parse entities|can't parse/i.test(String((e as Error).message))) throw e;
       const plano = texto.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-      await this.llamar("sendMessage", { chat_id: chatId, text: plano });
+      await this.llamar("sendMessage", { chat_id: chatId, text: plano, ...markup });
+    }
+  }
+
+  /** Sustituye el texto y los botones de un mensaje (al tocar un botón de menú). */
+  private async editar(chatId: number, messageId: number, html: string, teclado: Teclado | null): Promise<void> {
+    const texto = html.length > 4000 ? html.slice(0, 3990) + "…" : html;
+    try {
+      await this.llamar("editMessageText", {
+        chat_id: chatId,
+        message_id: messageId,
+        text: texto,
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        ...(teclado ? { reply_markup: replyMarkup(teclado) } : {}),
+      });
+    } catch (e) {
+      if (/not modified/i.test(String((e as Error).message))) return; // mismo contenido: nada que hacer
+      await this.enviar(chatId, html, teclado); // mensaje viejo o borrado: se manda uno nuevo
     }
   }
 
   /** Envía un mensaje (HTML) a todos los usuarios autorizados. */
-  async notificar(texto: string): Promise<void> {
+  async notificar(texto: string, teclado?: Teclado | null): Promise<void> {
     for (const id of this.o.chatIds) {
       try {
-        await this.enviar(id, texto);
+        await this.enviar(id, texto, teclado);
       } catch (e) {
         console.error("No se pudo notificar por Telegram:", e);
       }
@@ -164,12 +195,13 @@ export class BotTelegram {
       try {
         const lote = await this.llamar<ActualizacionTg[]>(
           "getUpdates",
-          { offset: this.offset, timeout: 25, allowed_updates: ["message"] },
+          { offset: this.offset, timeout: 25, allowed_updates: ["message", "callback_query"] },
           this.abort.signal,
         );
         for (const u of lote) {
           this.offset = u.update_id + 1;
           if (u.message) await this.manejar(u.message);
+          else if (u.callback_query) await this.manejarBoton(u.callback_query);
         }
       } catch (e) {
         if (!this.activo) return;
@@ -193,14 +225,48 @@ export class BotTelegram {
     if (t - prev < INTERVALO_MIN_COMANDO_MS) return; // limita la frecuencia
     this.ultimoComando.set(m.chat.id, t);
 
-    let respuesta: string;
+    const respuesta = await this.ejecutar(m.text);
+    await this.enviar(m.chat.id, respuesta, tecladoPara(m.text, this.o.extras));
+  }
+
+  private async ejecutar(texto: string): Promise<string> {
     try {
-      respuesta = await ejecutarComando(m.text, this.o.trader, this.o.extras);
+      return await ejecutarComando(texto, this.o.trader, this.o.extras);
     } catch (e) {
       console.error("Error ejecutando comando de Telegram:", e);
-      respuesta = "😕 Algo falló al ejecutar el comando. Queda anotado en el registro del PC.";
+      return "😕 Algo falló al ejecutar el comando. Queda anotado en el registro del PC.";
     }
-    await this.enviar(m.chat.id, respuesta);
+  }
+
+  /** Procesa la pulsación de un botón (público para poder testearlo). */
+  async manejarBoton(cq: CallbackTg): Promise<void> {
+    const chat = cq.message?.chat;
+    const comoMensaje: MensajeTg = { date: this.ahora() / 1000, from: cq.from, chat: chat ?? { id: 0, type: "desconocido" } };
+    // Siempre se responde al toque (si no, Telegram deja el botón "cargando").
+    const responder = (texto?: string) =>
+      this.llamar("answerCallbackQuery", { callback_query_id: cq.id, ...(texto ? { text: texto } : {}) }).catch(() => {});
+    if (!chat || !mensajeAutorizado(comoMensaje, this.o.chatIds)) {
+      await responder();
+      await this.alertarIntruso(comoMensaje);
+      return;
+    }
+    const comando = String(cq.data ?? "");
+    if (!COMANDO_BOTON.test(comando)) {
+      await responder("Botón no válido");
+      return;
+    }
+    const t = this.ahora();
+    const prev = this.ultimoComando.get(chat.id) ?? 0;
+    if (t - prev < INTERVALO_MIN_COMANDO_MS) {
+      await responder("Un momento…");
+      return;
+    }
+    this.ultimoComando.set(chat.id, t);
+    await responder();
+    const respuesta = await this.ejecutar(comando);
+    const teclado = tecladoPara(comando, this.o.extras);
+    if (editaEnSitio(comando) && cq.message) await this.editar(chat.id, cq.message.message_id, respuesta, teclado);
+    else await this.enviar(chat.id, respuesta, teclado);
   }
 
   /** Avisa a los dueños de un intento no autorizado (como máximo cada 10 min). */

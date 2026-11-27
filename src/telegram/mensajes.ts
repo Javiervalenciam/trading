@@ -31,6 +31,7 @@ import {
   usd,
   usdPlano,
 } from "./formato.js";
+import { GUIA_INDICE, seccionGuia } from "./guia.js";
 
 /** Nombre visible del bot en Telegram (el usuario @binandres_bot no cambia). */
 export const NOMBRE_BOT = "JaviBullBot";
@@ -45,6 +46,7 @@ export interface Comando {
 
 /** Lista ÚNICA: alimenta el botón «Menú» de Telegram y /ayuda. */
 export const COMANDOS: readonly Comando[] = [
+  { comando: "menu", descripcion: "Menú con botones (lo más fácil)", grupo: "consultar" },
   { comando: "estado", descripcion: "Qué está haciendo ahora", grupo: "consultar" },
   { comando: "balance", descripcion: "Cuánto lleva ganado o perdido hoy", grupo: "consultar" },
   { comando: "historial", descripcion: "Resultados de los últimos días", grupo: "consultar" },
@@ -53,6 +55,7 @@ export const COMANDOS: readonly Comando[] = [
   { comando: "cartera", descripcion: "Tus monedas (copia ficticia de tu Binance)", grupo: "consultar" },
   { comando: "ia", descripcion: "Qué opina el cerebro de inteligencia artificial", grupo: "consultar" },
   { comando: "cerebros", descripcion: "Elegir qué IA usar, o apagarlas", grupo: "controlar" },
+  { comando: "guia", descripcion: "Guía y preguntas frecuentes", grupo: "consultar" },
   { comando: "explicar", descripcion: "Cómo funciona, en palabras sencillas", grupo: "consultar" },
   { comando: "parametros", descripcion: "Su configuración actual", grupo: "consultar" },
   { comando: "pausa", descripcion: "Deja de operar un rato", grupo: "controlar" },
@@ -79,6 +82,19 @@ export const DESCRIPCION_BOT =
   "te explica sus decisiones con palabras sencillas y al final del día te envía el balance.\n\n" +
   "🔒 Solo responde a su dueño.";
 export const DESCRIPCION_CORTA = `🐂 ${NOMBRE_BOT} · trading en pruebas con dinero ficticio · solo responde a su dueño`;
+
+export const MENU = [
+  negrita(`🐂 ${NOMBRE_BOT} · menú`),
+  LINEA,
+  "Toca un botón. ¿Dudas? 📖 Guía.",
+].join("\n");
+
+export const CONFIRMAR_PARAR = [
+  negrita("⏹ ¿Parar el bot?"),
+  "Cancela todas las órdenes y se apaga hasta la próxima jornada.",
+  "",
+  cursiva("Si solo quieres un descanso, usa ⏸ Pausa."),
+].join("\n");
 
 // ---------------------------------------------------------------- traducciones
 
@@ -308,7 +324,7 @@ export function mensajeSaludo(ctx: Contexto & { finHoy: Date | null; ia: string 
     `🧠 IA: ${ctx.ia}`,
     "",
     `Te aviso de cada compra y venta, y al cerrar te envío el ${negrita("balance del día")}.`,
-    `👉 Pulsa ${negrita("Menú")} para ver los comandos.`,
+    `👇 Toca un botón, o escribe /menu cuando quieras. ¿Dudas? /guia`,
     "",
     pie(ctx.ficticio),
   ].join("\n");
@@ -494,7 +510,7 @@ export function mensajeCerebros(c: ControlCerebros): string {
     LINEA,
     ...filas.map(
       (f) =>
-        `${f.encendido ? "✅" : "⛔"} ${negrita(`${f.n}.`)} ${esc(f.nombre)}\n` +
+        `${f.encendido ? "✅" : "⛔"} ${negrita(`${f.n}.`)} <code>${esc(f.nombre)}</code>\n` +
         `   ${f.encendido ? `apagar: /off_${f.n}` : `encender: /on_${f.n}`} · ${entero(f.llamadas)} consultas · ${entero(f.tokens)} tokens`,
     ),
     "",
@@ -507,8 +523,8 @@ export function mensajeCerebros(c: ControlCerebros): string {
         ]
       : []),
     "",
-    `/ia_off apaga todas · /ia_on enciende todas`,
-    cursiva("Encender más cerebros NO gasta más: solo reparte las consultas."),
+    `👇 Toca un cerebro para encenderlo o apagarlo.`,
+    cursiva("Encender más cerebros NO gasta más: se turnan, una consulta por revisión."),
   ].join("\n");
 }
 
@@ -591,8 +607,17 @@ export async function ejecutarComando(texto: string, trader: Trader, extras: Ext
 
   switch (comando) {
     case "/start":
+    case "/menu":
+      return MENU;
+
     case "/ayuda":
       return AYUDA;
+
+    case "/guia":
+      return GUIA_INDICE;
+
+    case "/confirmar_parar":
+      return CONFIRMAR_PARAR;
 
     case "/estado":
       return textoEstado(trader, { par, ficticio, ia: extras.iaCorto?.(), cartera: !!extras.cartera });
@@ -661,6 +686,8 @@ export async function ejecutarComando(texto: string, trader: Trader, extras: Ext
       ].join("\n");
 
     default: {
+      const g = /^\/guia_([a-z]+)$/.exec(comando);
+      if (g) return seccionGuia(g[1]!)?.texto ?? GUIA_INDICE;
       const m = /^\/(on|off)_(\d{1,2})$/.exec(comando);
       if (m && extras.cerebros) {
         const nombre = await extras.cerebros.fijar(Number(m[2]), m[1] === "on");

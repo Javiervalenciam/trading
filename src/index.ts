@@ -16,6 +16,7 @@ import { crearServidor } from "./servidor/servidor.js";
 import { instalarRedaccionConsola } from "./seguridad/redactar.js";
 import { aplicarGuardias } from "./seguridad/guardias.js";
 import { BotTelegram } from "./telegram/bot.js";
+import { TECLADO_MENU, type Teclado } from "./telegram/teclados.js";
 import { NotificadorOperaciones } from "./telegram/notificador.js";
 import { RegistroOperaciones } from "./operaciones/registro.js";
 import {
@@ -261,9 +262,9 @@ async function main(): Promise<void> {
     notificador.iniciar();
     console.log(`Telegram activo para ${config.telegram.chatIds.length} usuario(s) autorizado(s).`);
   }
-  const avisar = async (texto: string) => {
+  const avisar = async (texto: string, teclado?: Teclado) => {
     console.log(texto.replace(/<[^>]+>/g, ""));
-    await bot?.notificar(texto);
+    await bot?.notificar(texto, teclado);
   };
 
   if (proveedoresIA.length > 0) {
@@ -307,6 +308,7 @@ async function main(): Promise<void> {
       finHoy: finHoy && !config.jornada.ignorarHorario ? finHoy : null,
       ia: iaLinea(),
     }),
+    TECLADO_MENU,
   );
 
   // Cada bloque: jornada y resumen observan; los fills se guardan y se avisan agrupados.
