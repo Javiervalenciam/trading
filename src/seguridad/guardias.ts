@@ -100,6 +100,19 @@ export function evaluarGuardias(
     }
   }
 
+  // 2b. Venue de paper trading: la comisión simulada debe ser realista.
+  if (config.mercado.venue === "binance-paper") {
+    const fee = config.mercado.comisionMakerBps;
+    if (!(fee >= 0 && fee <= 100)) {
+      errores.push(`FEE_MAKER_BPS debe estar entre 0 y 100.`);
+    } else if (fee < 5) {
+      avisos.push(
+        `FEE_MAKER_BPS=${fee} es más bajo que la comisión real de Binance spot (10 bps en VIP 0, ` +
+          `7,5 con BNB). Con una comisión irreal la rentabilidad simulada sale inflada.`,
+      );
+    }
+  }
+
   // 3. Telegram: nunca un bot abierto. Solo IDs de usuario (positivos).
   const tg = config.telegram;
   if (tg.token) {

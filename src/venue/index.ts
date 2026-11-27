@@ -9,6 +9,7 @@
 import type { Config } from "../config/index.js";
 import type { Venue } from "./venue.js";
 import { VenueSimulado } from "./venueSimulado.js";
+import { VenueBinancePaper } from "./binancePaper.js";
 
 export type { Venue, PeticionOrden } from "./venue.js";
 
@@ -20,6 +21,14 @@ export function crearVenue(config: Config): Venue {
         tamTick: 0.000001,
         precioInicial: 0.0226,
         volatilidad: 0.0008,
+      });
+
+    // Precios REALES de Binance (datos públicos, sin API key) y dinero FICTICIO.
+    case "binance-paper":
+      return new VenueBinancePaper({
+        par: config.mercado.par,
+        comisionBps: config.mercado.comisionMakerBps,
+        feed: config.mercado.feed,
       });
 
     // case "kuru":

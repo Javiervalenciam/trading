@@ -48,10 +48,19 @@ comprometida no puedan costarte más de lo que has decidido arriesgar**.
 
 Todo esto tiene tests (`test/seguridad.test.ts`): `npm test`.
 
+## Binance: paper trading sin API key
+
+El venue `binance-paper` usa **solo datos públicos** de Binance (WebSocket de mercado, sin cuenta): precios y trades reales, dinero ficticio. No necesita ni admite una API key, así que **no hay nada que robar** y no puede enviar una orden real. Una API key de Binance no da datos más rápidos ni más reales; solo sirve para operar con tu cuenta.
+
+- Los hosts (`data-api.binance.vision`, `data-stream.binance.vision`) están fijos en el código, no en `.env`.
+- El modelo de fills es conservador (cola, latencia, comisión del 0,10 %) pero sigue siendo una simulación: úsalo para descartar estrategias, no como promesa de beneficio.
+- Si algún día operas con dinero real en Binance: clave **sin permiso de retiro**, con **IP restringida**, solo spot, en una subcuenta con fondos mínimos, y nunca en Colab.
+
 ## Telegram
 
 - Responde **solo** a usuarios de `TELEGRAM_CHAT_IDS`, en chat privado y con `chat.id == from.id`. Los demás se ignoran y tú recibes un aviso (máx. 1 cada 10 min).
-- Comandos: `/estado`, `/pnl`, `/pausa`, `/parar`, `/reanudar` (**solo dry-run**), `/ayuda`.
+- Comandos: `/estado`, `/pnl`, `/operaciones`, `/rentabilidad`, `/pausa`, `/parar`, `/reanudar` (**solo dry-run**), `/ayuda`.
+- Cada operación ejecutada llega agrupada cada 30 s, más un resumen cada hora y un aviso inmediato si el respaldo se degrada.
 - No existe ningún comando para operar, cambiar límites ni leer configuración. Si te roban la cuenta de Telegram, lo peor que pueden hacer es **apagar** el bot.
 - Se descartan los mensajes de más de 60 s y las actualizaciones pendientes al arrancar (un comando viejo no se ejecuta tarde).
 - Activa la **verificación en dos pasos** de tu cuenta de Telegram: es la protección real de este canal.

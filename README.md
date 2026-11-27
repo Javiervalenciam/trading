@@ -94,6 +94,14 @@ Abre el dashboard en **http://localhost:8787**.
 > insegura, el modo real exige confirmación explícita y `PRIVATE_KEY` nunca se
 > admite en Google Colab.
 
+## Paper trading con precios reales de Binance
+
+`VENUE=binance-paper` + `PAR=HAEDALUSDT` (o el que elijas con
+`node scripts/pares-binance.mjs`) usa el order book y los trades **reales** de
+Binance por WebSocket público, **sin API key**, con dinero ficticio y comisión
+maker simulada (`FEE_MAKER_BPS`, 10 por defecto). Cada operación se guarda en
+`data/operaciones.jsonl` y se avisa por Telegram. Ver `.env.example`.
+
 ## Control por Telegram y Google Colab
 
 Con `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_IDS` definidos, el bot responde a

@@ -13,6 +13,8 @@ import { crearServidor } from "./servidor/servidor.js";
 import { instalarRedaccionConsola } from "./seguridad/redactar.js";
 import { aplicarGuardias } from "./seguridad/guardias.js";
 import { BotTelegram } from "./telegram/bot.js";
+import { NotificadorOperaciones } from "./telegram/notificador.js";
+import { RegistroOperaciones } from "./operaciones/registro.js";
 
 async function main(): Promise<void> {
   // Lo primero: que ningún secreto pueda llegar a la consola.
@@ -49,27 +51,51 @@ async function main(): Promise<void> {
   }
 
   const venue = crearVenue(config);
+  await venue.iniciar?.(); // p. ej. binance-paper: metadatos del par + conexión de datos
   const trader = new Trader(config, venue, modelo);
   const servidor = crearServidor(config, trader);
 
   servidor.escuchar();
 
+  // Registro de operaciones (data/operaciones.jsonl) para analizar la rentabilidad.
+  const operaciones = new RegistroOperaciones(config.servidor.dataDir);
+
   // Control remoto por Telegram (solo reducción de riesgo; ver SECURITY.md).
   let bot: BotTelegram | null = null;
+  let notificador: NotificadorOperaciones | null = null;
   if (config.telegram.token) {
     bot = new BotTelegram({
       token: config.telegram.token,
       chatIds: config.telegram.chatIds,
       trader,
+      extras: { operaciones: (n) => operaciones.ultimas(n) },
     });
     await bot.iniciar();
+    const b = bot;
+    notificador = new NotificadorOperaciones({
+      enviar: (t) => b.notificar(t),
+      trader,
+      par: config.mercado.par,
+      agruparMs: config.telegram.agruparSeg * 1_000,
+      resumenMs: config.telegram.resumenMin * 60_000,
+    });
+    notificador.iniciar();
     console.log(`Telegram activo para ${config.telegram.chatIds.length} usuario(s) autorizado(s).`);
   }
+
+  // Cada bloque con fills: se guardan y (si hay Telegram) se avisan agrupados.
+  trader.suscribir((evento) => {
+    void operaciones.registrar(evento).then((ops) => {
+      if (ops.length > 0) notificador?.encolar(evento, ops);
+    });
+  });
 
   // Cierre ordenado: cancela órdenes vivas antes de salir.
   const cerrar = () => {
     console.log("\nDeteniendo el trader...");
+    notificador?.detener();
     bot?.detener();
+    venue.detener?.();
     servidor.cerrar();
     void trader.parar("cierre del proceso").finally(() => process.exit(0));
   };

@@ -70,11 +70,13 @@ export class Trader {
     bloquesTardios: 0,
     costeJevUsd: 0,
     gasUsd: 0,
+    comisionesUsd: 0,
     pnlRealizadoUsd: 0,
     pnlUsd: 0,
     pnlPct: 0,
   };
 
+  private fillsBloque: Fill[] = [];
   private ultimoEvento: EventoBloque | null = null;
   private historial: EventoBloque[] = [];
 
@@ -345,6 +347,7 @@ export class Trader {
       precios,
       orden,
       fill,
+      fills: this.fillsBloque,
       posicion: this.posicionActual(estado.mid),
       totales: { ...this.totales },
       vetos,
@@ -411,9 +414,16 @@ export class Trader {
   private async contabilizarFills(): Promise<Fill | null> {
     const fills = await this.venue.leerFills();
     let ultimo: Fill | null = null;
+    this.fillsBloque = fills;
     for (const f of fills) {
       ultimo = f;
       this.totales.fills++;
+
+      // Comisión del exchange: resta del PnL, de la equity y del PnL diario.
+      const comision = f.comisionUsd ?? 0;
+      this.totales.comisionesUsd += comision;
+      this.pnlDiarioUsd -= comision;
+      this.equityUsd -= comision;
       const signo = f.lado === "compra" ? 1 : -1;
       const nuevoInv = this.inventario + signo * f.tamano;
 
@@ -463,7 +473,10 @@ export class Trader {
     const noRealizado =
       this.inventario !== 0 ? (mid - this.precioEntrada) * this.inventario : 0;
     this.totales.pnlUsd = redondear(
-      this.totales.pnlRealizadoUsd + noRealizado - this.totales.gasUsd,
+      this.totales.pnlRealizadoUsd +
+        noRealizado -
+        this.totales.gasUsd -
+        this.totales.comisionesUsd,
       4,
     );
     this.totales.pnlPct = redondear((this.totales.pnlUsd / 1000) * 100, 4);

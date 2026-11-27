@@ -8,6 +8,11 @@
 # - **No montes Google Drive**: daría a este cuaderno acceso a todos tus archivos.
 # - Colab **no es un VPS**: la sesión se corta por inactividad y tiene un máximo de
 #   horas según tu plan. Sirve para pruebas en dry-run/paper, no para operar 24/7.
+# - **Gasta lo mínimo**: Entorno de ejecución → *Cambiar tipo de entorno de ejecución* →
+#   **CPU** (sin GPU ni TPU) y RAM estándar. Este bot usa una fracción de un núcleo.
+#   (Una CPU consume muy pocas unidades por hora; compruébalo en *Ver recursos*.)
+# - Usa **precios reales de Binance por datos públicos: no hace falta API key de Binance**.
+#   El dinero es ficticio y las operaciones llegan a tu Telegram.
 #
 # Secrets que usa (ninguno es obligatorio salvo Telegram):
 # `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS`, `TYPESAFE_API_KEY` (opcional),
@@ -29,6 +34,16 @@ COMMIT = ""  # <-- hash COMPLETO (40 car.) del commit que TÚ has revisado
 
 assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+\.git", REPO_URL), "REPO_URL no válida"
 assert re.fullmatch(r"[0-9a-f]{40}", COMMIT), "Pon el hash completo del commit revisado (git rev-parse HEAD)"
+
+# --- Paper trading con precios REALES de Binance (datos públicos, SIN API key) ---
+PAR = "HAEDALUSDT"          # par de Binance con varios ticks de spread. Elige con: node scripts/pares-binance.mjs
+BLOQUE_MS = "1000"          # 1 decisión por segundo: bajo consumo y muy por debajo de los límites de Binance
+TAMANO_ORDEN = "7000"       # tamaño en MONEDA BASE (aquí ~170 USD). Ajústalo al precio del par.
+INVENTARIO_MAX = "40000"    # ~1000 USD de inventario máximo
+SPREAD_MIN_BPS = "18"       # con 10 bps de comisión por lado el punto de equilibrio ronda los 20 bps:
+                            # a propósito se cotiza justo por debajo para ver operaciones y medir la pérdida real
+FEE_MAKER_BPS = "10"        # comisión maker simulada (Binance spot VIP 0; 7,5 con BNB). No la bajes para "mejorar" el resultado.
+assert re.fullmatch(r"[A-Z0-9]{5,15}", PAR), "PAR no válido"
 
 # %% [markdown]
 # ## 2. Secretos desde Colab Secrets (nunca en el código ni en variables visibles)
@@ -93,9 +108,19 @@ entorno = {
     "PATH": os.environ["PATH"],
     "HOME": os.environ.get("HOME", "/root"),
     "COLAB_RELEASE_TAG": os.environ.get("COLAB_RELEASE_TAG", "colab"),  # activa la guardia anti-PRIVATE_KEY
-    "MODELO": "jev" if TYPESAFE_API_KEY else "mock",
+    "MODELO": "jev" if TYPESAFE_API_KEY else "mock",  # mock = gratis; jev gasta saldo de TypeSafe en cada bloque
     "TYPESAFE_API_KEY": TYPESAFE_API_KEY,
-    "VENUE": "simulado",
+    "VENUE": "binance-paper",
+    "PAR": PAR,
+    "BLOQUE_MS": BLOQUE_MS,
+    "TAMANO_ORDEN": TAMANO_ORDEN,
+    "INVENTARIO_MAX": INVENTARIO_MAX,
+    "SPREAD_MIN_BPS": SPREAD_MIN_BPS,
+    "FEE_MAKER_BPS": FEE_MAKER_BPS,
+    "FEED": "auto",  # WebSocket si el Node de Colab lo trae (22+); si no, REST cada segundo
+    "NODE_OPTIONS": "--max-old-space-size=192",  # tope de memoria: el bot necesita muy poco
+    "TELEGRAM_AGRUPAR_S": "30",
+    "TELEGRAM_RESUMEN_MIN": "60",
     "TELEGRAM_BOT_TOKEN": TELEGRAM_BOT_TOKEN,
     "TELEGRAM_CHAT_IDS": TELEGRAM_CHAT_IDS,
     "HOST": "127.0.0.1",

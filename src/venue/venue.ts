@@ -42,6 +42,12 @@ export interface Venue {
   /** IDs de las órdenes vivas conocidas en el libro. */
   ordenesVivas(): number[];
 
+  /** Prepara el venue (conexiones, metadatos). Se llama una vez antes del loop. */
+  iniciar?(): Promise<void>;
+
+  /** Libera conexiones al cerrar el proceso. */
+  detener?(): void;
+
   /**
    * Cancela TODAS las órdenes vivas. Obligatorio para un venue real: lo usan la
    * pausa, el interruptor KILL y el comando /parar de Telegram.

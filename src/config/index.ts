@@ -36,6 +36,10 @@ export interface Config {
     par: string;
     bloqueMs: number;
     horizonteBloques: number;
+    /** Comisión maker simulada (bps) en el venue binance-paper. */
+    comisionMakerBps: number;
+    /** Fuente de datos de Binance: auto (WebSocket si hay), ws o rest. */
+    feed: "auto" | "ws" | "rest";
   };
 
   cadena: {
@@ -83,6 +87,10 @@ export interface Config {
     token: string;
     /** IDs numéricos de usuario autorizados. Lista vacía ⇒ bot desactivado. */
     chatIds: number[];
+    /** Segundos que se agrupan los fills antes de enviarlos en un solo mensaje. */
+    agruparSeg: number;
+    /** Cada cuántos minutos se envía un resumen (0 = nunca). */
+    resumenMin: number;
   };
 }
 
@@ -105,6 +113,8 @@ export function cargarConfig(): Config {
       par: texto("PAR", "MON-USDC"),
       bloqueMs: numero("BLOQUE_MS", 300),
       horizonteBloques: numero("HORIZONTE_BLOQUES", 100),
+      comisionMakerBps: numero("FEE_MAKER_BPS", 10),
+      feed: (["ws", "rest"].includes(texto("FEED")) ? texto("FEED") : "auto") as "auto" | "ws" | "rest",
     },
     cadena: {
       rpcUrl: texto("RPC_URL"),
@@ -145,6 +155,8 @@ export function cargarConfig(): Config {
         .map((s) => s.trim())
         .filter((s) => s !== "")
         .map(Number),
+      agruparSeg: numero("TELEGRAM_AGRUPAR_S", 30),
+      resumenMin: numero("TELEGRAM_RESUMEN_MIN", 60),
     },
   };
 }

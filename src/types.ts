@@ -206,6 +206,8 @@ export interface Fill {
   txHash: string | null;
   orderId: number | null;
   simulado: boolean;
+  /** Comisión del exchange en USD (modo paper la simula). */
+  comisionUsd?: number;
 }
 
 /** Estado de la posición y PnL. */
@@ -226,6 +228,8 @@ export interface Totales {
   bloquesTardios: number;
   costeJevUsd: number;
   gasUsd: number;
+  /** Comisiones de exchange acumuladas (ya restadas del PnL). */
+  comisionesUsd: number;
   pnlRealizadoUsd: number;
   pnlUsd: number;
   pnlPct: number;
@@ -242,6 +246,8 @@ export interface EventoBloque {
   precios: PreciosCotizacion | null;
   orden: Orden | null;
   fill: Fill | null;
+  /** TODOS los fills del bloque (`fill` es solo el último). */
+  fills?: Fill[];
   posicion: Posicion;
   totales: Totales;
   /** Vetos de riesgo disparados este bloque, si los hay. */

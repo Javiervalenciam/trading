@@ -18,6 +18,7 @@
  */
 
 import type { Trader } from "../loop/trader.js";
+import { lineaOperacion, type Operacion } from "../operaciones/registro.js";
 
 const API = "https://api.telegram.org";
 const EDAD_MAX_MENSAJE_S = 60;
@@ -55,13 +56,24 @@ export const AYUDA =
   "Comandos:\n" +
   "/estado  estado del bot\n" +
   "/pnl  resultado del día\n" +
+  "/operaciones  últimas operaciones ejecutadas\n" +
+  "/rentabilidad  PnL neto, comisiones y fills\n" +
   "/pausa  deja de cotizar y cancela órdenes\n" +
   "/reanudar  vuelve a cotizar (solo en dry-run)\n" +
   "/parar  parada de emergencia\n" +
   "/ayuda  esta ayuda";
 
+export interface ExtrasComando {
+  /** Últimas operaciones ejecutadas (para /operaciones). */
+  operaciones?: (n: number) => Operacion[];
+}
+
 /** Ejecuta un comando y devuelve la respuesta. Pura respecto a Telegram (testeable). */
-export async function ejecutarComando(texto: string, trader: Trader): Promise<string> {
+export async function ejecutarComando(
+  texto: string,
+  trader: Trader,
+  extras: ExtrasComando = {},
+): Promise<string> {
   const comando = texto.trim().split(/\s+/)[0]?.toLowerCase().split("@")[0] ?? "";
   const r = trader.resumen;
 
@@ -84,6 +96,22 @@ export async function ejecutarComando(texto: string, trader: Trader): Promise<st
         `PnL del día: ${dinero(r.pnlDiarioUsd)} USD\n` +
         `PnL total: ${dinero(r.totales.pnlUsd)} USD (${dinero(r.totales.pnlPct)}%)\n` +
         `Equity: ${r.equityUsd.toFixed(2)} USD`
+      );
+
+    case "/operaciones": {
+      const ops = extras.operaciones?.(10) ?? [];
+      return ops.length === 0
+        ? "Todavía no hay operaciones ejecutadas."
+        : ops.map(lineaOperacion).join("\n");
+    }
+
+    case "/rentabilidad":
+      return (
+        `PnL neto: ${dinero(r.totales.pnlUsd)} USD (${dinero(r.totales.pnlPct)} %)\n` +
+        `  realizado: ${dinero(r.totales.pnlRealizadoUsd)} USD\n` +
+        `  comisiones: -${r.totales.comisionesUsd.toFixed(2)} USD\n` +
+        `Fills: ${r.totales.fills} · órdenes: ${r.totales.cotizaciones}\n` +
+        `Equity: ${r.equityUsd.toFixed(2)} USD · ${r.dryRun ? "dinero ficticio" : "REAL"}`
       );
 
     case "/pausa":
@@ -113,6 +141,7 @@ export interface OpcionesBot {
   trader: Trader;
   fetchImpl?: FetchLike;
   ahora?: () => number;
+  extras?: ExtrasComando;
 }
 
 export class BotTelegram {
@@ -208,7 +237,7 @@ export class BotTelegram {
 
     let respuesta: string;
     try {
-      respuesta = await ejecutarComando(m.text, this.o.trader);
+      respuesta = await ejecutarComando(m.text, this.o.trader, this.o.extras);
     } catch (e) {
       console.error("Error ejecutando comando de Telegram:", e);
       respuesta = "Error al ejecutar el comando (ver log).";
